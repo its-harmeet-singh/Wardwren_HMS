@@ -1,10 +1,10 @@
 import { BedDouble, BellRing, CalendarDays, ClipboardList, FlaskConical, Flag, Pill, Siren, Syringe, type LucideIcon } from 'lucide-react'
 import type { Dashboard as Data } from '../api'
 import { useLive } from '../live'
-import { Empty, Loaded, Page, Panel, Severity, Table, TriageTag, dayOf, duration, longDate, useNow } from '../ui'
+import { Empty, Loaded, Page, Panel, Severity, Table, TriageTag, clock, dayOf, duration, longDate, useNow } from '../ui'
 
 export function Dashboard() {
-  const from = useLive<Data>('/api/dashboard', 'beds', 'queue', 'emergency', 'alerts', 'staff', 'appointments', 'lab', 'pharmacy', 'doses')
+  const from = useLive<Data>('/api/dashboard', 'beds', 'queue', 'emergency', 'alerts', 'staff', 'appointments', 'lab', 'pharmacy', 'doses', 'theatre')
   const now = useNow()
   return (
     <Page title="Dashboard" about={longDate(dayOf(now))}>
@@ -46,8 +46,16 @@ export function Dashboard() {
                   <div className="load" key={level}><TriageTag level={level} /><span className="bar"><i style={{ width: `${(n / busiest) * 100}%` }} /></span><strong className="num">{n}</strong></div>
                 ))}
               </Panel>
+              <Panel title="Theatres">
+                {d.theatres.map((t) => (
+                  <div className="line" key={t.name}><span>{t.name}</span><span className="tags">
+                    {t.until ? <span className={now > t.until ? 'tag warn' : 'tag info'}>{now > t.until ? `${duration(now - t.until)} over` : `In use until ${clock(t.until)}`}</span> : <span className="tag ok">Free</span>}
+                    {t.next > 0 && <small>Next {clock(t.next)}</small>}
+                  </span></div>
+                ))}
+              </Panel>
               <Panel title="Staff on duty">
-                {(['doctor', 'nurse', 'reception', 'lab', 'pharmacist', 'admin'] as const).map((r) => (
+                {(['doctor', 'nurse', 'reception', 'lab', 'pharmacist', 'billing', 'admin'] as const).map((r) => (
                   <div className="line" key={r}><span className="cap">{r}</span><strong className="num">{d.onDuty[r] ?? 0}</strong></div>
                 ))}
               </Panel>

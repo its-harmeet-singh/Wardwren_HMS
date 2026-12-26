@@ -1,11 +1,11 @@
-import { ClipboardPlus, FlaskConical, HeartPulse, Pill, ShieldCheck, Stethoscope, type LucideIcon } from 'lucide-react'
+import { ClipboardPlus, FlaskConical, HeartPulse, Pill, Receipt, ShieldCheck, Stethoscope, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { get, post, type Profile, type Role } from '../api'
 import { useSession } from '../session'
 import { Field, Form, useAction } from '../ui'
 
 interface DemoLogin { username: string; password: string; role: Role }
-const icons: Record<Role, LucideIcon> = { admin: ShieldCheck, reception: ClipboardPlus, nurse: HeartPulse, doctor: Stethoscope, lab: FlaskConical, pharmacist: Pill }
+const icons: Record<Role, LucideIcon> = { admin: ShieldCheck, reception: ClipboardPlus, nurse: HeartPulse, doctor: Stethoscope, lab: FlaskConical, pharmacist: Pill, billing: Receipt }
 
 export function Login({ onDone }: { onDone: (me: Profile) => void }) {
   const action = useAction()

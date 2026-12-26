@@ -242,7 +242,7 @@ form { display: grid; gap: .85rem; }
 .login .card { width: min(460px, 100%); padding: 1.6rem; display: grid; gap: 1.1rem; }
 .login h1 { font-size: 1.3rem; display: flex; align-items: center; gap: .7rem; }
 .demo { border-top: 1px solid var(--line); padding-top: 1rem; display: grid; gap: .7rem; }
-.roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(94px, 1fr)); gap: .5rem; }
 .roles button { flex-direction: column; gap: .2rem; padding: .6rem .3rem; text-transform: capitalize; }
 .roles svg { color: var(--accent); }
 
@@ -256,6 +256,49 @@ form { display: grid; gap: .85rem; }
 .display .tokens { font: 600 clamp(2.6rem, 6vw, 5rem)/1.2 var(--mono); display: flex; gap: 1.5rem; flex-wrap: wrap; }
 .display .live.is-live { color: #b9f0d6; }
 .display .live.is-reconnecting { justify-self: start; }
+
+/* Theatres */
+.op { padding: .75rem .9rem; display: grid; gap: .35rem; border: 1px solid var(--line); border-left: 4px solid var(--line-strong); border-radius: 6px; }
+.op.in_theatre { border-left-color: var(--primary); background: var(--tint); }
+.op.recovery { border-left-color: var(--blue); background: var(--blue-tint); }
+.op.cancelled, .op.done { color: var(--soft); }
+.op.overrun { border-left-color: #d97706; background: var(--amber-tint); }
+
+/* Shift plan */
+.roster td { padding: .3rem; min-width: 98px; }
+.roster th[scope=row] { position: sticky; left: 0; z-index: 1; min-width: 150px; color: var(--ink); font-size: .93rem; }
+.roster th.today { color: var(--primary-dark); font-weight: 600; box-shadow: inset 0 -3px var(--primary); }
+.roster select { padding: .2rem .3rem; border-color: var(--line); }
+.roster select.early { background: var(--amber-tint); }
+.roster select.late { background: var(--tint); }
+.roster select.night { background: #dfe5f5; }
+
+/* Reports */
+.bars { display: flex; gap: 2px; height: 92px; margin-top: .4rem; border-bottom: 1px solid var(--line-strong); }
+.bars > span { flex: 1; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.bars i { display: block; width: 100%; max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.bars > span:hover { background: var(--page); }
+.bars > span:hover i { background: var(--primary-dark); }
+summary { cursor: pointer; min-height: var(--control); display: flex; align-items: center; color: var(--primary); font-weight: 500; }
+details[open] summary { margin-bottom: .5rem; }
+summary::before { content: "+"; width: 1.2rem; font-family: var(--mono); }
+details[open] summary::before { content: "\2212"; }
+
+/* Printable documents */
+.document { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.75rem 2rem; max-width: 820px; display: grid; gap: 1.1rem; }
+.document > header { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; border-bottom: 2px solid var(--primary); padding-bottom: .9rem; }
+.document .brand { padding: 0; }
+.document .table { border: 0; box-shadow: none; }
+.document td.amount, .document th:last-child { text-align: right; }
+.totals { justify-self: end; grid-template-columns: auto auto; gap: .25rem 2rem; text-align: right; }
+.totals .due { font-weight: 600; font-size: 1.1rem; color: var(--ink); }
+@media print {
+  .sidebar, .topbar, .banner, .toast, .page-head, .no-print { display: none !important; }
+  .layout { display: block; }
+  .content main { padding: 0; }
+  .document { border: 0; padding: 0; max-width: none; }
+  :root { background: #fff; }
+}
 
 @media (max-width: 1080px) { .topbar .who { display: none; } }
 @media (max-width: 860px) {
@@ -287,3 +330,4 @@ form { display: grid; gap: .85rem; }
   td.end > * { flex: 1; }
   td.end > * + * { margin: 0 !important; }
 }
+.load.money { grid-template-columns: 8.5rem 1fr 6.6rem; }

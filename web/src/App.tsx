@@ -1,5 +1,5 @@
 import {
-  Activity, BedDouble, BellRing, CalendarDays, ClipboardList, FlaskConical, LayoutDashboard, LogOut, Menu, MonitorUp, Pill, ScrollText,
+  Activity, BarChart3, BedDouble, CalendarClock, CalendarRange, Receipt, Scissors, Tags, BellRing, CalendarDays, ClipboardList, FlaskConical, LayoutDashboard, LogOut, Menu, MonitorUp, Pill, ScrollText,
   Siren, Syringe, TestTubes, UserCog, Users, Wifi, WifiOff, type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react'
@@ -17,6 +17,8 @@ import { Beds } from './pages/Beds'
 import { Dashboard } from './pages/Dashboard'
 import { Display } from './pages/Display'
 import { Emergency } from './pages/Emergency'
+import { AccountPage, Billing, InvoicePage } from './pages/Billing'
+import { SummaryPage } from './pages/Discharge'
 import { LabPage, Results } from './pages/Lab'
 import { ChangePassword, Login } from './pages/Login'
 import { MedicationRound } from './pages/MedicationRound'
@@ -24,13 +26,18 @@ import { Monitor, PatientVitals } from './pages/Monitor'
 import { PatientPage } from './pages/Patient'
 import { Patients } from './pages/Patients'
 import { Pharmacy } from './pages/Pharmacy'
+import { Prices } from './pages/Prices'
 import { Queue } from './pages/Queue'
+import { Reports } from './pages/Reports'
+import { MyShifts, Shifts } from './pages/Shifts'
+import { Theatre } from './pages/Theatre'
 import { StaffPage } from './pages/Staff'
 
 interface Screen { path: string; name: string; need: string; icon: LucideIcon; page: ReactElement }
 const groups: { name: string; screens: Screen[] }[] = [
   { name: 'Overview', screens: [
     { path: '/dashboard', name: 'Dashboard', need: 'dashboard.view', icon: LayoutDashboard, page: <Dashboard /> },
+    { path: '/reports', name: 'Reports', need: 'report.view', icon: BarChart3, page: <Reports /> },
   ] },
   { name: 'Front desk', screens: [
     { path: '/appointments', name: 'Appointments', need: 'appointment.view', icon: CalendarDays, page: <Appointments /> },
@@ -43,19 +50,23 @@ const groups: { name: string; screens: Screen[] }[] = [
     { path: '/monitor', name: 'Vitals', need: 'vitals.view', icon: Activity, page: <Monitor /> },
     { path: '/round', name: 'Medication round', need: 'dose.view', icon: Syringe, page: <MedicationRound /> },
     { path: '/alerts', name: 'Alerts', need: 'alert.view', icon: BellRing, page: <Alerts /> },
+    { path: '/theatre', name: 'Theatres', need: 'theatre.view', icon: Scissors, page: <Theatre /> },
   ] },
   { name: 'Services', screens: [
     { path: '/results', name: 'My results', need: 'lab.order', icon: TestTubes, page: <Results /> },
     { path: '/lab', name: 'Laboratory', need: 'lab.view', icon: FlaskConical, page: <LabPage /> },
     { path: '/pharmacy', name: 'Pharmacy', need: 'prescription.dispense', icon: Pill, page: <Pharmacy /> },
+    { path: '/billing', name: 'Billing', need: 'billing.manage', icon: Receipt, page: <Billing /> },
   ] },
   { name: 'Administration', screens: [
+    { path: '/shifts', name: 'Shift plan', need: 'shift.manage', icon: CalendarRange, page: <Shifts /> },
+    { path: '/prices', name: 'Prices', need: 'price.manage', icon: Tags, page: <Prices /> },
     { path: '/staff', name: 'Staff and wards', need: 'staff.manage', icon: UserCog, page: <StaffPage /> },
     { path: '/audit', name: 'Audit log', need: 'audit.view', icon: ScrollText, page: <Audit /> },
   ] },
 ]
 /** Where each role starts work. */
-const home: Record<Profile['role'], string> = { admin: '/dashboard', reception: '/appointments', nurse: '/beds', doctor: '/queue', lab: '/lab', pharmacist: '/pharmacy' }
+const home: Record<Profile['role'], string> = { admin: '/dashboard', reception: '/appointments', nurse: '/beds', doctor: '/queue', lab: '/lab', pharmacist: '/pharmacy', billing: '/billing' }
 
 export function App() {
   return (
@@ -114,7 +125,7 @@ function Layout() {
             {g.screens.map((s) => <NavLink key={s.path} to={s.path}><s.icon size={18} aria-hidden />{s.name}</NavLink>)}
           </div>
         ))}
-        <div className="foot"><a href="/display" target="_blank" rel="noreferrer"><MonitorUp size={18} aria-hidden />Waiting-room screen</a></div>
+        <div className="foot"><NavLink to="/my-shifts"><CalendarClock size={18} aria-hidden />My shifts</NavLink><a href="/display" target="_blank" rel="noreferrer"><MonitorUp size={18} aria-hidden />Waiting-room screen</a></div>
       </nav>
       <div className="content">
         <div className="topbar">
@@ -136,6 +147,10 @@ function Layout() {
           <Routes>
             {mine.flatMap((g) => g.screens).map((s) => <Route key={s.path} path={s.path} element={s.page} />)}
             {can('patient.read') && <Route path="/patients/:id/:tab?" element={<PatientPage />} />}
+            <Route path="/my-shifts" element={<MyShifts />} />
+            {can('chart.view') && <Route path="/stays/:id" element={<SummaryPage />} />}
+            {can('billing.manage') && <Route path="/billing/accounts/:id" element={<AccountPage />} />}
+            {can('billing.manage') && <Route path="/billing/invoices/:id" element={<InvoicePage />} />}
             {can('vitals.view') && <Route path="/monitor/:id" element={<PatientVitals />} />}
             <Route path="*" element={<Navigate to={home[me.role]} replace />} />
           </Routes>

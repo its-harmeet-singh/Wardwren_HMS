@@ -4,7 +4,7 @@ import { useLive } from '../live'
 import { useSession } from '../session'
 import { Dialog, ErrorNote, Field, Form, Loaded, Page, Panel, Table, useAction } from '../ui'
 
-const roles: Role[] = ['admin', 'reception', 'nurse', 'doctor', 'lab', 'pharmacist']
+const roles: Role[] = ['admin', 'reception', 'nurse', 'doctor', 'lab', 'pharmacist', 'billing']
 
 export function StaffPage() {
   const { me } = useSession()

@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'lab' | 'pharmacist'
+export type Role = 'admin' | 'reception' | 'nurse' | 'doctor' | 'lab' | 'pharmacist' | 'billing'
 
 export interface Staff {
   id: number; username: string; name: string; role: Role; wardId: number
@@ -53,6 +53,7 @@ export interface Dashboard {
   alerts: { id: number; bed: string; severity: number; score: number; raisedAt: number; acknowledgedBy: string; level: number }[]
   onDuty: Partial<Record<Role, number>>
   admittedToday: number; dischargedToday: number
+  theatres: { name: string; until: number; next: number }[]
   appointments: number; labPending: number; toDispense: number; lowStock: number; overdueDoses: number
 }
 export interface AuditEntry { id: number; at: number; actor: string; action: string; entity: string; entityId: number; detail: string }
@@ -83,7 +84,42 @@ export interface LabOrder {
   state: 'ordered' | 'collected' | 'resulted'; orderedAt: number; collectedAt: number; resultedAt: number
   value: number | null; flag: '' | 'normal' | 'low' | 'high' | 'critical'; comment: string; seen: boolean
 }
-export interface Chart { notes: Note[]; prescriptions: Prescription[]; lab: LabOrder[] }
+export interface Stay { admissionId: number; ward: string; reason: string; admittedAt: number; dischargedAt: number; diagnosis: string }
+export interface Chart { notes: Note[]; prescriptions: Prescription[]; lab: LabOrder[]; stays: Stay[]; operations: Operation[] }
+
+export interface Named { id: number; name: string }
+export interface Procedure extends Named { minutes: number }
+export interface Operation {
+  id: number; patientId: number; patient: string; mrn: string; allergies: string; theatreId: number; theatre: string; surgeonId: number; surgeon: string
+  procedure: string; startsAt: number; endsAt: number; state: 'scheduled' | 'in_theatre' | 'recovery' | 'done' | 'cancelled'
+  startedAt: number; finishedAt: number; cancelReason: string
+}
+export interface Summary {
+  patientId: number; patient: string; mrn: string; dob: string; sex: string; allergies: string; ward: string; reason: string; admittedAt: number; dischargedAt: number
+  doctor: string; diagnosis: string; treatment: string; instructions: string; followUpOn: string; medicines: string[]; operations: string[]
+}
+
+/** Amounts of money are in cents. */
+export type Category = 'consultation' | 'emergency' | 'ward' | 'medicine' | 'lab' | 'operation'
+export interface Account { patientId: number; patient: string; mrn: string; admitted: boolean; items: number; total: number; since: number }
+export interface Charge { id: number; category: Category; description: string; quantity: number; unitPrice: number; chargedAt: number }
+export interface Insurance { insurer: string; policyNumber: string; coverPercent: number }
+export interface Claim { id: number; insurer: string; policyNumber: string; amount: number; approved: number; state: 'submitted' | 'approved' | 'rejected' | 'paid'; reason: string; submittedAt: number }
+export interface Invoice {
+  id: number; number: string; patientId: number; patient: string; mrn: string; issuedAt: number; total: number; paid: number; patientDue: number; claim: Claim | null
+}
+export interface InvoiceDetail extends Invoice { charges: Charge[]; payments: { amount: number; method: string; paidAt: number; by: string }[]; insurance: Insurance }
+export interface Price { kind: 'fee' | 'ward' | 'procedure' | 'lab' | 'medicine'; id: number; name: string; amount: number }
+
+export type Period = 'early' | 'late' | 'night'
+export interface Shift { staffId: number; day: string; period: Period }
+export interface Roster { staff: { id: number; name: string; role: Role }[]; shifts: Shift[] }
+export interface DayCount { day: string; outpatients: number; emergency: number; admissions: number; operations: number; billed: number }
+export interface Report {
+  days: DayCount[]; discharges: number; averageStay: number; noShows: number; emergencyWait: number; emergencyOnTarget: number; emergencySeen: number
+  cancelled: number; labTurnaround: number; collected: number; outstanding: number
+  occupancy: { name: string; value: number }[]; income: { name: Category; value: number }[]
+}
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly code = '') { super(message) }

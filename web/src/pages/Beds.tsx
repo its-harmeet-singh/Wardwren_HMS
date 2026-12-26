@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { post, type Admission, type Bed, type BedState, type Ward } from '../api'
 import { useLive } from '../live'
 import { useSession } from '../session'
+import { DischargeForm } from './Discharge'
 import { Allergies, ConfirmButton, Dialog, Empty, ErrorNote, Field, Form, Loaded, Page, Panel, bedStates, clock, duration, useAction, useNow } from '../ui'
 
 function State({ state, count }: { state: BedState; count?: number }) {
@@ -87,8 +88,10 @@ function BedDialog({ bed, beds, onClose }: { bed: Bed; beds: Bed[]; onClose: () 
   const { can } = useSession()
   const action = useAction()
   const [moving, setMoving] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const act = async (path: string, done: string, body?: unknown) => { if (await action.run(() => post(path, body), done)) onClose() }
   const admission = `/api/admissions/${bed.admissionId}`
+  if (leaving && bed.patientId && bed.admissionId) return <DischargeForm patientId={bed.patientId} name={bed.patient ?? ''} admissionId={bed.admissionId} onClose={onClose} />
   if (moving) return <ChooseBed title={`Transfer ${bed.patient}`} submit="Transfer" done="Patient transferred" beds={beds} preferWard={bed.wardId} onChoose={(id) => post(`${admission}/transfer`, { bedId: id })} onClose={onClose} />
   return (
     <Dialog title={`Bed ${bed.code}`} onClose={onClose}>
@@ -96,14 +99,13 @@ function BedDialog({ bed, beds, onClose }: { bed: Bed; beds: Bed[]; onClose: () 
       <div className="actions">
         {bed.state === 'occupied' && bed.admissionId && can('vitals.view') && <Link className="button" to={`/monitor/${bed.admissionId}`}>View vitals</Link>}
         {bed.state === 'occupied' && can('bed.assign') && <button className="secondary" onClick={() => setMoving(true)}>Transfer to another bed</button>}
-        {bed.state === 'occupied' && can('admission.request') && <ConfirmButton label="Discharge" confirm={`Discharge ${bed.patient}`} keep="Not yet" busy={action.busy} onConfirm={() => act(`${admission}/discharge`, 'Patient discharged')} />}
+        {bed.state === 'occupied' && can('admission.request') && <button className="secondary" onClick={() => setLeaving(true)}>Discharge</button>}
         {bed.state === 'reserved' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`${admission}/arrive`, 'Patient admitted')}>Patient has arrived</button>}
         {bed.state === 'reserved' && can('admission.request') && <ConfirmButton label="Cancel admission" confirm="Cancel this admission" keep="Keep it" busy={action.busy} onConfirm={() => act(`${admission}/cancel`, 'Admission cancelled')} />}
         {bed.state === 'cleaning' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/clean`, `${bed.code} is free`)}>Mark as clean</button>}
         {bed.state === 'free' && can('ward.manage') && <button className="secondary" disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, `${bed.code} is out of service`, { inService: false })}>Take out of service</button>}
         {bed.state === 'out_of_service' && can('ward.manage') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, `${bed.code} is back in service`, { inService: true })}>Return to service</button>}
       </div>
-      {bed.state === 'occupied' && can('admission.request') && <small>Discharging stops the patient's medicines and sends the bed for cleaning.</small>}
       <ErrorNote focus>{action.error}</ErrorNote>
     </Dialog>
   )

@@ -1,4 +1,4 @@
-import { AlertTriangle, BedDouble, Brush, Check, CheckCircle2, Clock, OctagonAlert, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BedDouble, Brush, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, OctagonAlert, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, type BedState, type LabOrder } from './api'
 
@@ -37,6 +37,11 @@ export const dayOf = (at: number) => ymd(local(at))
 const ymd = (d: Date) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+export const money = (cents: number) => dollars.format(cents / 100)
+/** Reads an amount typed in a form, in cents. */
+export const cents = (v: FormDataEntryValue | null) => Math.round(Number(v) * 100)
 
 export function age(dob: string) {
   if (!dob) return 'Age unknown'
@@ -119,6 +124,19 @@ export function Segments<T extends string>({ label, value, options, onChange }: 
     <div className="segments" role="group" aria-label={label}>
       {options.map(([v, text]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}
     </div>
+  )
+}
+
+/** Steps through days or weeks; "Today" returns to the current one. */
+export function DayPicker({ day, step = 1, onChange }: { day: string; step?: number; onChange: (day: string) => void }) {
+  const unit = step === 7 ? 'week' : 'day'
+  return (
+    <>
+      <button className="secondary icon" aria-label={`Previous ${unit}`} onClick={() => onChange(addDays(day, -step))}><ChevronLeft size={18} aria-hidden /></button>
+      <input type="date" aria-label={step === 7 ? 'Week of' : 'Day'} required value={day} onChange={(e) => e.target.value && onChange(e.target.value)} />
+      <button className="secondary icon" aria-label={`Next ${unit}`} onClick={() => onChange(addDays(day, step))}><ChevronRight size={18} aria-hidden /></button>
+      <button className="secondary" onClick={() => onChange(dayOf(Date.now()))}>Today</button>
+    </>
   )
 }
 

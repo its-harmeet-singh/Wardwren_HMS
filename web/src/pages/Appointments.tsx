@@ -1,11 +1,11 @@
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { post, type Appointment, type Department, type Doctor, type Patient } from '../api'
 import { useLive } from '../live'
 import { PatientPicker } from '../PatientPicker'
 import { useSession } from '../session'
-import { ConfirmButton, Dialog, Empty, ErrorNote, Field, Form, Loaded, Page, addDays, clock, dayOf, longDate, momentOf, useAction, useNow } from '../ui'
+import { ConfirmButton, DayPicker, Dialog, Empty, ErrorNote, Field, Form, Loaded, Page, clock, dayOf, longDate, momentOf, useAction, useNow } from '../ui'
 
 const slots = Array.from({ length: 32 }, (_, i) => ({ hour: 9 + Math.floor(i / 4), minute: (i % 4) * 15 }))
 const slotTime = (day: string, s: { hour: number; minute: number }) => momentOf(day, s.hour, s.minute)
@@ -19,16 +19,12 @@ export function Appointments() {
   const [open, setOpen] = useState(0)
   const [booking, setBooking] = useState<{ doctorId?: number; startsAt?: number } | null>(null)
   const now = useNow(30_000)
-  const move = (days: number) => setDay(addDays(day, days))
   // A doctor sees their own day; reception sees everyone's.
   const columns = doctors.data?.filter((d) => me.role !== 'doctor' || d.id === me.id) ?? []
   const chosen = from.data?.find((a) => a.id === open)
   return (
     <Page title="Appointments" about={longDate(day)} actions={<>
-      <button className="secondary icon" aria-label="Previous day" onClick={() => move(-1)}><ChevronLeft size={18} aria-hidden /></button>
-      <input type="date" aria-label="Day" required value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
-      <button className="secondary icon" aria-label="Next day" onClick={() => move(1)}><ChevronRight size={18} aria-hidden /></button>
-      <button className="secondary" onClick={() => setDay(dayOf(Date.now()))}>Today</button>
+      <DayPicker day={day} onChange={setDay} />
       {can('appointment.manage') && <button onClick={() => setBooking({})}><Plus size={18} aria-hidden />Book</button>}
     </>}>
       <Loaded from={from}>{(list) => columns.length === 0 ? <Empty>No doctors yet. An admin can add them under Staff and wards.</Empty> : (

@@ -4,13 +4,15 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AlertBanner } from './AlertBanner'
 import { LiveBadge } from './App'
-import type { Alert, Bed, Dose, Medicine, Patient, Profile } from './api'
+import type { Alert, Bed, Dose, Medicine, Operation, Patient, Profile } from './api'
 import { LiveProvider, useLive } from './live'
 import { Beds } from './pages/Beds'
 import { PrescribeForm } from './pages/ChartTabs'
 import { MedicationRound } from './pages/MedicationRound'
+import { monday } from './pages/Shifts'
+import { StartForm } from './pages/Theatre'
 import { SessionContext } from './session'
-import { clock, dayOf, momentOf, setHospitalClock } from './ui'
+import { cents, clock, dayOf, momentOf, setHospitalClock } from './ui'
 
 class FakeSource {
   static readonly CLOSED = 2
@@ -144,4 +146,25 @@ test('times follow the hospital clock, not the browser', () => {
     expect(dayOf(at - shift)).toBe(day)
     expect(momentOf(day, Number(time.slice(0, 2)), Number(time.slice(3)))).toBe(at - shift)
   }
+})
+
+test('an operation starts only after all three safety checks', async () => {
+  const user = userEvent.setup()
+  const sent: unknown[] = []
+  replies['POST /api/operations/7/start'] = (body: unknown) => { sent.push(body); return [204, null] }
+  const closed = vi.fn()
+  show(<StartForm operation={{ id: 7, procedure: 'Hernia repair', patient: 'Asha', mrn: 'HMS-000003', allergies: '' } as Operation} onClose={closed} />)
+  const start = screen.getByRole<HTMLButtonElement>('button', { name: 'Start operation' })
+  await user.click(screen.getByLabelText('Patient identity confirmed'))
+  await user.click(screen.getByLabelText('Consent signed'))
+  expect(start.disabled).toBe(true)
+  await user.click(screen.getByLabelText('Operation and site confirmed'))
+  await user.click(start)
+  await waitFor(() => expect(closed).toHaveBeenCalled())
+  expect(sent).toEqual([{ identity: true, consent: true, site: true }])
+})
+
+test('money is sent in whole cents, and weeks start on Monday', () => {
+  expect(['19.99', '0.29', '1150', '4.35'].map(cents)).toEqual([1999, 29, 115000, 435])
+  expect(['2026-12-28', '2027-01-03', '2026-12-26'].map(monday)).toEqual(['2026-12-28', '2026-12-28', '2026-12-21'])
 })

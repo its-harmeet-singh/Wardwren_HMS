@@ -1,4 +1,4 @@
-import { Activity, FileText, FlaskConical, IdCard, Pill, Plus } from 'lucide-react'
+import { Activity, FileText, History, FlaskConical, IdCard, Pill, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { post, put, type Chart, type Department, type Patient, type Ward } from '../api'
@@ -7,12 +7,16 @@ import { useSession } from '../session'
 import { Allergies, Dialog, Empty, Field, Form, Loaded, Page, Panel, age, dayOf, useAction } from '../ui'
 import { BookForm } from './Appointments'
 import { LabTab, MedicinesTab, NotesTab } from './ChartTabs'
+import { DischargeForm, HistoryTab } from './Discharge'
+import { InsurancePanel } from './Billing'
 import { VitalsPanel } from './Monitor'
+import { OperationForm } from './Theatre'
 import { PatientForm, where } from './Patients'
 
 const tabs = [
   { key: '', name: 'Details', icon: IdCard }, { key: 'notes', name: 'Notes', icon: FileText }, { key: 'medicines', name: 'Medicines', icon: Pill },
   { key: 'lab', name: 'Lab results', icon: FlaskConical }, { key: 'vitals', name: 'Vitals', icon: Activity },
+  { key: 'history', name: 'Stays and operations', icon: History },
 ]
 
 export function PatientPage() {
@@ -22,7 +26,7 @@ export function PatientPage() {
   const { can } = useSession()
   const from = useLive<Patient>(`/api/patients/${id}`, 'patients', 'beds')
   const chart = useLive<Chart>(can('chart.view') ? `/api/patients/${id}/chart` : null, 'chart')
-  const [open, setOpen] = useState<'edit' | 'token' | 'emergency' | 'admit' | 'book' | null>(null)
+  const [open, setOpen] = useState<'edit' | 'token' | 'emergency' | 'admit' | 'book' | 'operate' | 'discharge' | null>(null)
   const close = () => setOpen(null)
   if (tab && (!can('chart.view') || !tabs.some((t) => t.key === tab))) return <Navigate to={`/patients/${id}`} replace />
   return (
@@ -32,6 +36,8 @@ export function PatientPage() {
         {can('queue.issue') && <button className="secondary" onClick={() => setOpen('token')}>Issue token</button>}
         {can('emergency.arrive') && p.admissionState !== 'active' && <button className="secondary" onClick={() => setOpen('emergency')}>Send to emergency</button>}
         {can('admission.request') && !p.admissionState && <button className="secondary" onClick={() => setOpen('admit')}>Request admission</button>}
+        {can('theatre.schedule') && <button className="secondary" onClick={() => setOpen('operate')}>Plan operation</button>}
+        {can('admission.request') && p.admissionState === 'active' && <button className="secondary" onClick={() => setOpen('discharge')}>Discharge</button>}
         {can('patient.write') && <button onClick={() => setOpen('edit')}>Edit details</button>}
       </>}>
         <section className={p.allergies ? 'card identity has-allergy' : 'card identity'} aria-label="Patient summary">
@@ -54,12 +60,16 @@ export function PatientPage() {
             <dt>Registered</dt><dd>{dayOf(p.createdAt)}</dd>
           </dl>
         </Panel>}
+        {tab === '' && can('insurance.edit') && <InsurancePanel patientId={p.id} />}
+        {tab === 'history' && <Loaded from={chart}>{(c) => <HistoryTab stays={c.stays} operations={c.operations} />}</Loaded>}
         {tab === 'notes' && <Loaded from={chart}>{(c) => <NotesTab patient={p} notes={c.notes} />}</Loaded>}
         {tab === 'medicines' && <Loaded from={chart}>{(c) => <MedicinesTab patient={p} list={c.prescriptions} />}</Loaded>}
         {tab === 'lab' && <Loaded from={chart}>{(c) => <LabTab patient={p} list={c.lab} />}</Loaded>}
         {tab === 'vitals' && (p.admissionState === 'active' ? <VitalsPanel admissionId={p.admissionId} /> : <Empty>Vitals are recorded while a patient is on a ward.</Empty>)}
         {open === 'edit' && <PatientForm title="Edit details" patient={p} onClose={close} onSave={(input) => put(`/api/patients/${p.id}`, input)} />}
         {open === 'book' && <BookForm patient={p} onClose={close} />}
+        {open === 'operate' && <OperationForm patient={p} onClose={close} />}
+        {open === 'discharge' && <DischargeForm patientId={p.id} name={p.name} admissionId={p.admissionId} onClose={close} />}
         {open === 'token' && <TokenForm patient={p} onClose={close} />}
         {open === 'emergency' && <EmergencyForm patient={p} onClose={close} />}
         {open === 'admit' && <AdmitForm patientId={p.id} name={p.name} onClose={close} />}
