@@ -1,0 +1,133 @@
+// Package simulator fills a demo hospital with made-up people and keeps it
+// busy. It works through the same store operations as real users.
+package simulator
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+
+	"hms/internal/api"
+	"hms/internal/auth"
+	"hms/internal/store"
+)
+
+const demoPassword = "demo-hospital"
+
+// Logins are the accounts shown on the sign-in page in demo mode.
+var Logins = []api.DemoLogin{
+	{Username: "admin", Password: demoPassword, Role: auth.Admin},
+	{Username: "reception", Password: demoPassword, Role: auth.Reception},
+	{Username: "nurse", Password: demoPassword, Role: auth.Nurse},
+	{Username: "doctor", Password: demoPassword, Role: auth.Doctor},
+}
+
+var (
+	firstNames = []string{"Aarav", "Meera", "Rohan", "Isha", "Kabir", "Ananya", "Vikram", "Nisha", "Arjun", "Leela", "James", "Sofia", "Omar", "Grace", "Daniel", "Fatima", "Lucas", "Hannah", "Mateo", "Chloe"}
+	lastNames  = []string{"Sharma", "Patel", "Iyer", "Khan", "Das", "Reddy", "Kapoor", "Nair", "Smith", "Garcia", "Brown", "Okafor", "Wilson", "Silva", "Ahmed", "Clarke"}
+	allergies  = []string{"", "", "", "", "Penicillin", "Peanuts", "Latex", "Aspirin"}
+	bloods     = []string{"A+", "A-", "B+", "B-", "AB+", "O+", "O+", "O-"}
+	complaints = []string{"Chest pain", "Shortness of breath", "Fall from height", "High fever", "Abdominal pain", "Deep cut to hand", "Severe headache", "Sprained ankle", "Allergic reaction", "Dizziness"}
+	reasons    = []string{"Observation", "Pneumonia", "Post-operative care", "Fracture care", "Dehydration", "Cardiac monitoring"}
+)
+
+func pick[T any](from []T) T { return from[rand.IntN(len(from))] }
+
+func (s *Simulator) newPatient(ctx context.Context) (int64, error) {
+	return s.st.CreatePatient(ctx, s.reception, store.PatientInput{
+		Name:             pick(firstNames) + " " + pick(lastNames),
+		DOB:              fmt.Sprintf("%d-%02d-%02d", 1940+rand.IntN(80), 1+rand.IntN(12), 1+rand.IntN(28)),
+		Sex:              pick([]string{"female", "male"}),
+		Phone:            fmt.Sprintf("555-01%02d", rand.IntN(100)),
+		BloodGroup:       pick(bloods),
+		Allergies:        pick(allergies),
+		EmergencyContact: pick(firstNames) + " (family)",
+	})
+}
+
+func (s *Simulator) seed(ctx context.Context) error {
+	for _, l := range Logins {
+		if _, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: l.Username, Name: "Demo " + string(l.Role), Role: l.Role, Password: l.Password, OnDuty: true}); err != nil {
+			return err
+		}
+	}
+	add := func(username, name string, role auth.Role) (store.Actor, error) {
+		id, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: username, Name: name, Role: role, Password: auth.RandomPassword(), OnDuty: true})
+		return store.Actor{ID: id, Name: name}, err
+	}
+	var err error
+	if s.reception, err = add("p.mori", "Priya Mori", auth.Reception); err != nil {
+		return err
+	}
+	if s.nurse, err = add("a.rao", "Nurse Anil Rao", auth.Nurse); err != nil {
+		return err
+	}
+	for i, name := range []string{"Dr Mehta", "Dr Okoye", "Dr Lindqvist", "Dr Alvarez"} {
+		d, err := add(fmt.Sprintf("doctor%d", i+1), name, auth.Doctor)
+		if err != nil {
+			return err
+		}
+		s.doctors = append(s.doctors, d)
+	}
+
+	var beds [][]int64
+	for _, w := range []struct {
+		name, code string
+		beds       int
+	}{{"General Ward", "GEN", 14}, {"Intensive Care", "ICU", 6}, {"Maternity", "MAT", 8}, {"Surgical", "SUR", 8}} {
+		ward, err := s.st.CreateWard(ctx, store.System, w.name, w.code)
+		if err != nil {
+			return err
+		}
+		s.wards = append(s.wards, ward)
+		var ids []int64
+		for range w.beds {
+			bed, err := s.st.AddBed(ctx, store.System, ward)
+			if err != nil {
+				return err
+			}
+			ids = append(ids, bed)
+		}
+		beds = append(beds, ids)
+	}
+	for w, ids := range beds {
+		for _, bed := range ids[:len(ids)*2/3] {
+			p, err := s.newPatient(ctx)
+			if err != nil {
+				return err
+			}
+			a, err := s.st.RequestAdmission(ctx, pick(s.doctors), p, s.wards[w], pick(reasons))
+			if err != nil {
+				return err
+			}
+			s.mine[a] = true
+			if err := s.st.ReserveBed(ctx, s.nurse, a, bed); err != nil {
+				return err
+			}
+			if err := s.st.ConfirmArrival(ctx, s.nurse, a); err != nil {
+				return err
+			}
+			for range 3 {
+				if err := s.st.RecordVitals(ctx, simulated, a, "simulator", s.next(a)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	for i := range 6 {
+		if err := s.emergencyArrival(ctx); err != nil {
+			return err
+		}
+		if i < 4 {
+			if err := s.triageOne(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	for range 9 {
+		if err := s.outpatientArrival(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}

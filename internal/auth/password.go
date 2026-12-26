@@ -113,3 +113,6 @@ func (l *Limiter) recent(key string) []time.Time {
 	l.fails[key] = kept
 	return kept
 }
+
+// RandomPassword returns a password nobody could guess.
+func RandomPassword() string { return rand.Text() }
