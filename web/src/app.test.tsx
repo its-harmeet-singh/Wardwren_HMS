@@ -4,10 +4,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { AlertBanner } from './AlertBanner'
 import { LiveBadge } from './App'
-import type { Alert, Bed, Profile } from './api'
+import type { Alert, Bed, Dose, Medicine, Patient, Profile } from './api'
 import { LiveProvider, useLive } from './live'
 import { Beds } from './pages/Beds'
+import { PrescribeForm } from './pages/ChartTabs'
+import { MedicationRound } from './pages/MedicationRound'
 import { SessionContext } from './session'
+import { clock, dayOf, momentOf, setHospitalClock } from './ui'
 
 class FakeSource {
   static readonly CLOSED = 2
@@ -25,6 +28,8 @@ let replies: Record<string, Reply>
 let calls: string[]
 
 beforeEach(() => {
+  // jsdom has no showModal, and a closed dialog cannot take focus.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true }
   replies = {}
   calls = []
   vi.stubGlobal('EventSource', FakeSource)
@@ -38,7 +43,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const me = (permissions: string[]): Profile => ({ id: 1, username: 'n', name: 'Nurse', role: 'nurse', wardId: 0, onDuty: true, active: true, mustChangePassword: false, permissions })
+const me = (permissions: string[]): Profile => ({ id: 1, username: 'n', name: 'Nurse', role: 'nurse', wardId: 0, onDuty: true, active: true, mustChangePassword: false, permissions, utcOffset: 0 })
 const show = (ui: React.ReactNode, permissions: string[] = []) => render(
   <MemoryRouter><SessionContext value={{ me: me(permissions), refresh: async () => {} }}><LiveProvider path="/api/events">{ui}</LiveProvider></SessionContext></MemoryRouter>)
 const count = (key: string) => calls.filter((c) => c === key).length
@@ -49,7 +54,7 @@ test('reloads only for its own topic, and after reconnecting', async () => {
   show(<Probe />)
   await screen.findByText('hello')
   act(() => FakeSource.last.onopen())
-  expect(screen.getByRole('status').textContent).toBe('● Live')
+  expect(screen.getByRole('status').textContent).toBe('Live')
 
   replies['GET /api/x'] = 'changed'
   act(() => FakeSource.last.onmessage({ data: 'queue' }))
@@ -94,4 +99,49 @@ test('banner shows only alerts meant for this person and clears once answered', 
   expect(screen.queryByText('Rohan')).toBeNull()
   await user.click(screen.getByText('Acknowledge'))
   await waitFor(() => expect(screen.queryByText('Asha')).toBeNull())
+})
+
+test('an allergy stops a prescription until a reason is given, and keeps what was entered', async () => {
+  const user = userEvent.setup()
+  const medicine: Medicine = { id: 4, name: 'Amoxicillin', strength: '500 mg', form: 'capsule', allergens: 'penicillin', reorderLevel: 1, stock: 100, batches: [] }
+  const sent: Record<string, unknown>[] = []
+  replies['GET /api/medicines'] = [medicine]
+  replies['POST /api/patients/3/prescriptions'] = (body: unknown) => {
+    sent.push(body as Record<string, unknown>)
+    return sent.length === 1 ? [409, { error: 'Allergy warning', code: 'allergy' }] : [200, { id: 1 }]
+  }
+  const closed = vi.fn()
+  show(<PrescribeForm patient={{ id: 3, name: 'Asha', allergies: 'Penicillin' } as Patient} onClose={closed} />)
+  await screen.findByRole('option', { name: /Amoxicillin/, hidden: true })
+  await user.selectOptions(screen.getByLabelText('Medicine'), '4')
+  await user.type(screen.getByLabelText(/Instructions/), 'With food')
+  await user.click(screen.getByText('Prescribe'))
+  await user.type(await screen.findByLabelText(/Reason for prescribing/), 'Tolerated before')
+  await user.click(screen.getByText('Prescribe despite allergy'))
+  await waitFor(() => expect(closed).toHaveBeenCalled())
+  expect(sent[1]).toMatchObject({ medicineId: 4, timesPerDay: 3, instructions: 'With food', overrideReason: 'Tolerated before' })
+})
+
+test('medication round separates overdue, due and later doses', async () => {
+  const dose = (id: number, patient: string, minutes: number): Dose => ({ id, patientId: id, patient, allergies: '', wardId: 1, bed: 'GEN-01', medicine: 'X', unitsPerDose: 1, instructions: '', overrideReason: '', dueAt: Date.now() + minutes * 60_000, state: 'due', recordedAt: 0, recordedBy: '', reason: '' })
+  replies['GET /api/wards'] = []
+  replies['GET /api/doses'] = [dose(1, 'Asha', -90), dose(2, 'Rohan', 10), dose(3, 'Meera', 200)]
+  show(<MedicationRound />, ['dose.give'])
+  await screen.findByText('Asha')
+  expect(screen.getByText(/Overdue \(1\)/)).toBeTruthy()
+  expect(screen.getByText('Due now (1)')).toBeTruthy()
+  expect(screen.getByText(/Next 12 hours \(1\)/)).toBeTruthy()
+  expect(screen.getAllByText('Given')).toHaveLength(2) // a later dose cannot be given yet
+})
+
+test('times follow the hospital clock, not the browser', () => {
+  const at = Date.UTC(2026, 11, 26, 20, 30)
+  for (const [offset, time, day] of [[0, '20:30', '2026-12-26'], [330, '02:00', '2026-12-27'], [-600, '10:30', '2026-12-26']] as const) {
+    setHospitalClock(offset)
+    // Only today's offset is known, so compare in the same season as now.
+    const now = new Date(), shift = (now.getTimezoneOffset() - new Date(at).getTimezoneOffset()) * 60_000
+    expect(clock(at - shift)).toBe(time)
+    expect(dayOf(at - shift)).toBe(day)
+    expect(momentOf(day, Number(time.slice(0, 2)), Number(time.slice(3)))).toBe(at - shift)
+  }
 })

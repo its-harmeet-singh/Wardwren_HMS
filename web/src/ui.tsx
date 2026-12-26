@@ -1,5 +1,6 @@
+import { AlertTriangle, BedDouble, Brush, Check, CheckCircle2, Clock, OctagonAlert, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import type { BedState } from './api'
+import { ApiError, type BedState, type LabOrder } from './api'
 
 export function useNow(everyMs = 1000) {
   const [now, setNow] = useState(Date.now)
@@ -17,7 +18,25 @@ export function duration(ms: number) {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
 }
 
-export const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+// Times are shown on the hospital's clock, which can differ from the browser's
+// (a server in Docker usually runs on UTC).
+let ahead = 0
+export const setHospitalClock = (utcOffsetMinutes: number) => { ahead = (utcOffsetMinutes + new Date().getTimezoneOffset()) * 60_000 }
+const local = (at: number) => new Date(at + ahead)
+
+export const clock = (at: number) => local(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export const dateTime = (at: number) => local(at).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+export const longDate = (day: string) => { const [y = 0, m = 1, d = 1] = day.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }) }
+
+/** The moment of a wall-clock time on a day given as YYYY-MM-DD. */
+export const momentOf = (day: string, hour: number, minute: number) => { const [y = 0, m = 1, d = 1] = day.split('-').map(Number); return new Date(y, m - 1, d, hour, minute).getTime() - ahead }
+export const addDays = (day: string, n: number) => { const [y = 0, m = 1, d = 1] = day.split('-').map(Number); return ymd(new Date(y, m - 1, d + n)) }
+
+/** The hospital's calendar day, as YYYY-MM-DD. */
+export const dayOf = (at: number) => ymd(local(at))
+const ymd = (d: Date) => {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export function age(dob: string) {
   if (!dob) return 'Age unknown'
@@ -27,40 +46,75 @@ export function age(dob: string) {
   return `${years} years`
 }
 
-/** Runs a change and keeps track of its progress and any refusal. */
+let showToast = (_: string) => {}
+export function Toaster() {
+  const [text, setText] = useState('')
+  useEffect(() => {
+    let id: number | undefined
+    showToast = (t) => { setText(t); clearTimeout(id); id = window.setTimeout(() => setText(''), 3500) }
+    return () => { clearTimeout(id); showToast = () => {} }
+  }, [])
+  return <div className="toast" role="status" aria-atomic="true">{text && <><Check size={18} aria-hidden />{text}</>}</div>
+}
+
+/** Runs a change, tracking progress and any refusal. Confirms success if given words for it. */
 export function useAction() {
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function run(fn: () => Promise<unknown>) {
+  const [failure, setFailure] = useState({ error: '', code: '' })
+  async function run(fn: () => Promise<unknown>, done?: string) {
     setBusy(true)
-    setError('')
+    setFailure({ error: '', code: '' })
     try {
       await fn()
+      if (done) showToast(done)
       return true
     } catch (e) {
-      setError((e as Error).message)
+      setFailure({ error: (e as Error).message, code: e instanceof ApiError ? e.code : '' })
       return false
     } finally {
       setBusy(false)
     }
   }
-  return { busy, error, run }
+  return { busy, ...failure, run }
 }
 
-export const ErrorNote = ({ children }: { children?: ReactNode }) => (children ? <p className="error" role="alert">{children}</p> : null)
+export function ErrorNote({ children, focus }: { children?: ReactNode; focus?: boolean }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (focus && children) ref.current?.focus() }, [focus, children])
+  return children ? <p className="error" role="alert" tabIndex={-1} ref={ref}><OctagonAlert size={18} aria-hidden /><span>{children}</span></p> : null
+}
 
-export function Page({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
-  useEffect(() => { document.title = `${title} · HMS` }, [title])
+export const Notice = ({ children }: { children: ReactNode }) => <div className="notice"><TriangleAlert size={18} aria-hidden /><div>{children}</div></div>
+
+export function Page({ title, about, actions, children }: { title: string; about?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+  useEffect(() => { document.title = `${title} · Wardwren` }, [title])
   return (
     <>
-      <header className="page-head"><h1>{title}</h1><div className="actions">{actions}</div></header>
+      <header className="page-head"><div><h1>{title}</h1>{about && <p>{about}</p>}</div><div className="actions">{actions}</div></header>
       {children}
     </>
   )
 }
 
-export function Panel({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
-  return <section className="panel"><header><h2>{title}</h2>{aside}</header>{children}</section>
+export function Panel({ title, aside, flush, children }: { title: ReactNode; aside?: ReactNode; flush?: boolean; children: ReactNode }) {
+  return <section className="panel"><header><h2>{title}</h2>{aside}</header>{flush ? children : <div className="body">{children}</div>}</section>
+}
+
+export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+  return (
+    <div className="table" tabIndex={0} role="region" aria-label={`Table: ${head.filter(Boolean).join(", ")}`}><table>
+      <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h || <span className="sr">Actions</span>}</th>)}</tr></thead>
+      <tbody>{children}</tbody>
+    </table></div>
+  )
+}
+
+export function Segments<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      {options.map(([v, text]) => <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}
+    </div>
+  )
 }
 
 /** Shows loading and error states; keeps old data on screen if a reload fails. */
@@ -68,13 +122,14 @@ export function Loaded<T>({ from, children }: { from: { data?: T; error?: string
   return (
     <>
       <ErrorNote>{from.error}</ErrorNote>
-      {from.data === undefined ? !from.error && <p className="muted">Loading…</p> : children(from.data)}
+      {from.data !== undefined ? children(from.data) : !from.error && <div className="skeleton" role="status" aria-label="Loading"><i /><i /><i /><i /></div>}
     </>
   )
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>
 
+/** A side panel for details and forms. The page behind stays in view. */
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -84,29 +139,43 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   }, [])
   return (
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose() }}>
-      <header><h2>{title}</h2><button type="button" className="quiet" onClick={onClose} aria-label="Close">✕</button></header>
-      {children}
+      <header><h2>{title}</h2><button type="button" className="quiet icon" onClick={onClose} aria-label="Close"><X size={20} aria-hidden /></button></header>
+      <div className="body">{children}</div>
     </dialog>
   )
 }
 
-export function Form({ submit, onSubmit, action, children }: {
-  submit: string; onSubmit: (form: FormData) => void; action: { busy: boolean; error: string }; children: ReactNode
-}) {
+type Action = ReturnType<typeof useAction>
+
+export function Form({ submit, onSubmit, action, children }: { submit: string; onSubmit: (form: FormData) => void; action: Action; children: ReactNode }) {
   return (
     <form onSubmit={(e: FormEvent<HTMLFormElement>) => { e.preventDefault(); onSubmit(new FormData(e.currentTarget)) }}>
       {children}
-      <ErrorNote>{action.error}</ErrorNote>
+      <ErrorNote focus>{action.error}</ErrorNote>
       <button disabled={action.busy}>{submit}</button>
     </form>
   )
 }
 
-export const Field = ({ label, children }: { label: string; children: ReactNode }) => <label className="field"><span>{label}</span>{children}</label>
+export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
+  <label className="field"><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>
+)
+
+/** For actions that cannot be undone: the first click asks, the second acts. */
+export function ConfirmButton({ label, confirm, keep, busy, onConfirm }: { label: string; confirm: string; keep: string; busy: boolean; onConfirm: () => void }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) return <button type="button" className="secondary" onClick={() => setAsking(true)}>{label}</button>
+  return (
+    <span className="actions" role="group" aria-label={confirm}>
+      <button type="button" className="danger" autoFocus disabled={busy} onClick={onConfirm}>{confirm}</button>
+      <button type="button" className="secondary" onClick={() => setAsking(false)}>{keep}</button>
+    </span>
+  )
+}
 
 export function Severity({ level }: { level: number }) {
-  if (level === 0) return <span className="tag ok">Stable</span>
-  return level === 1 ? <span className="tag urgent">▲ Urgent</span> : <span className="tag critical">⬥ Critical</span>
+  if (level === 0) return <span className="tag ok"><Check size={14} aria-hidden />Stable</span>
+  return level === 1 ? <span className="tag warn"><TriangleAlert size={14} aria-hidden />Urgent</span> : <span className="tag critical"><OctagonAlert size={14} aria-hidden />Critical</span>
 }
 
 const triageNames = ['Awaiting triage', 'Immediate', 'Very urgent', 'Urgent', 'Standard', 'Non-urgent']
@@ -114,8 +183,19 @@ export const TriageTag = ({ level }: { level: number }) => (
   <span className={`tag triage-${level}`}>{level > 0 && `${level} · `}{triageNames[level]}</span>
 )
 
-export const bedStates: Record<BedState, string> = {
-  free: 'Free', reserved: 'Reserved', occupied: 'Occupied', cleaning: 'Cleaning', out_of_service: 'Out of service',
+export const bedStates: Record<BedState, { name: string; icon: LucideIcon }> = {
+  free: { name: 'Free', icon: CheckCircle2 }, reserved: { name: 'Reserved', icon: Clock }, occupied: { name: 'Occupied', icon: BedDouble },
+  cleaning: { name: 'Cleaning', icon: Brush }, out_of_service: { name: 'Out of service', icon: Wrench },
 }
 
-export const Allergies = ({ text }: { text: string }) => (text ? <span className="tag allergy">⚠ Allergy: {text}</span> : null)
+export const Allergies = ({ text }: { text: string }) => (text ? <span className="tag allergy"><AlertTriangle size={14} aria-hidden />Allergy: {text}</span> : null)
+
+export function LabFlag({ order }: { order: LabOrder }) {
+  switch (order.flag) {
+    case 'critical': return <span className="tag critical"><OctagonAlert size={14} aria-hidden />Critical</span>
+    case 'high': return <span className="tag warn">↑ High</span>
+    case 'low': return <span className="tag warn">↓ Low</span>
+    case 'normal': return <span className="tag ok"><Check size={14} aria-hidden />Normal</span>
+    default: return <span className="tag info">{order.state === 'collected' ? 'In the lab' : 'Waiting for sample'}</span>
+  }
+}

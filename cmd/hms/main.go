@@ -76,7 +76,7 @@ func run(addr, file string, demo, secure bool) error {
 	for _, fn := range background {
 		go func() { fn(ctx); finished <- struct{}{} }()
 	}
-	fmt.Printf("Hospital Management System: http://%s\nPress Ctrl+C to stop.\n", addr)
+	fmt.Printf("Wardwren: http://%s\nPress Ctrl+C to stop.\n", addr)
 
 	select {
 	case err = <-failed:

@@ -1,8 +1,8 @@
-# Hospital Management System
+# Wardwren
 
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8)](go.mod) [![React](https://img.shields.io/badge/React-19-149ECA)](web/package.json)
 
-A live hospital system with a Go backend, a React frontend and SQLite. It follows
+A live hospital management system with a Go backend, a React frontend and SQLite. It follows
 a patient from arrival to discharge, and every screen updates by itself within a
 second of someone making a change.
 
@@ -13,8 +13,12 @@ second of someone making a change.
 | Bed board | Emergency queue |
 |---|---|
 | ![Beds](docs/images/beds.png) | ![Emergency](docs/images/emergency.png) |
-| **Patient vitals** | **Waiting-room screen** |
-| ![Vitals](docs/images/vitals.png) | ![Waiting room](docs/images/waiting-room.png) |
+| **Patient vitals** | **Allergy check** |
+| ![Vitals](docs/images/vitals.png) | ![Allergy check](docs/images/allergy.png) |
+| **Medication round** | **Laboratory** |
+| ![Medication round](docs/images/medication-round.png) | ![Laboratory](docs/images/lab.png) |
+| **Appointments** | **Waiting-room screen** |
+| ![Appointments](docs/images/appointments.png) | ![Waiting room](docs/images/waiting-room.png) |
 
 ## Run it
 
@@ -28,6 +32,9 @@ Or with Docker:
 docker build -t hms .
 docker run --rm -p 127.0.0.1:8080:8080 hms
 ```
+
+Docker runs on UTC. Add `-e TZ=Europe/London` (or your own zone) to use local
+clinic hours and ward rounds.
 
 Open <http://127.0.0.1:8080> and pick a demo account. Sign in as two roles in
 different browsers, or one in a private window, to watch changes arrive live.
@@ -48,7 +55,12 @@ Docker.
 - **Bed board:** reserve, admit, transfer, clean and discharge. Unused reservations expire.
 - **Vitals:** every reading is scored with [NEWS2](https://www.rcp.ac.uk/resources/national-early-warning-score-news-2/), the UK's early-warning score (oxygen scale 1 only).
 - **Alerts:** go to the ward's nurses, then to doctors after 2 minutes without an answer, then to the dashboard after 5.
-- **Roles and audit log:** admin, reception, nurse and doctor each see only what they need, and the log records who viewed or changed what.
+- **Appointments:** 15-minute slots per doctor. The database refuses double bookings, and check-in joins the outpatient queue.
+- **Patient record:** consultation and nursing notes, medicines, lab results and vitals. Saved notes cannot be changed.
+- **Prescriptions and pharmacy:** allergy warnings that need a stated reason to override, dispensing from the batch that expires first, and low-stock and expiry flags.
+- **Medication round:** a schedule per ward showing overdue, due and later doses, each recorded once as given or withheld.
+- **Laboratory:** order, collect, result. Results are flagged against a reference range, and critical ones appear at once for the doctor who ordered them.
+- **Roles and audit log:** admin, reception, nurse, doctor, lab technician and pharmacist each see only what they need, and the log records who viewed or changed what.
 
 ## How it works
 
@@ -85,11 +97,13 @@ flowchart LR
 | Folder | Contents |
 |---|---|
 | `cmd/hms` | Starts the program |
-| `internal/vitals`, `alert`, `queue` | Hospital rules, with no database or web code |
+| `internal/vitals`, `alert`, `queue`, `medication`, `lab` | Hospital rules, with no database or web code |
 | `internal/store` | Database access and migrations |
 | `internal/api`, `live`, `auth` | API, live connection, permissions |
 | `internal/simulator` | Demo hospital |
 | `web` | React app. The built files in `web/dist` are committed so that Go alone can run the project |
+
+The look and the interface rules are described in [docs/design-system.md](docs/design-system.md).
 
 ## Develop
 
@@ -108,5 +122,7 @@ wrong permission fails the build.
 
 ## Limits and next steps
 
-It runs one hospital on one server. Planned next: consultations, prescriptions, lab
-and pharmacy, then operating theatres, billing and reports.
+It runs one hospital on one server. The allergy check compares words, so it can miss
+an allergy that is worded differently, and it does not check drug interactions or
+doses. Lab reference ranges are examples for adults. Planned next: operating
+theatres, discharge summaries, billing and reports.

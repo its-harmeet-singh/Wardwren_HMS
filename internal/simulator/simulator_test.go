@@ -7,17 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"hms/internal/auth"
 	"hms/internal/store"
 )
 
 func TestTenMinutesOfActivity(t *testing.T) {
-	ctx, now := context.Background(), time.Date(2026, 5, 1, 9, 0, 0, 0, time.Local)
-	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"), func() time.Time { return now }, nil)
+	// The clock starts as in demo mode, then runs faster than real time.
+	var clock Clock
+	ctx, ahead := context.Background(), time.Duration(0)
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"), func() time.Time { return clock.Now().Add(ahead) }, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s, err := New(ctx, st, func(time.Duration) {})
+	s, err := New(ctx, st, clock.SetBehind)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,9 +30,20 @@ func TestTenMinutesOfActivity(t *testing.T) {
 	if v, _ := st.Monitor(ctx); len(v) == 0 {
 		t.Fatal("no patients on the wards")
 	}
+	for name, check := range map[string]func() (int, error){
+		"prescriptions": func() (int, error) { l, err := st.ToDispense(ctx); return len(l), err },
+		"lab work":      func() (int, error) { l, err := st.LabWork(ctx); return len(l), err },
+		"medicines":     func() (int, error) { l, err := st.Medicines(ctx); return len(l), err },
+		"doses":         func() (int, error) { l, err := st.Doses(ctx); return len(l), err },
+		"results":       func() (int, error) { l, err := st.UnseenResults(ctx, s.demo[auth.Doctor]); return len(l), err },
+	} {
+		if n, err := check(); err != nil || n == 0 {
+			t.Errorf("no %s after seeding (%v)", name, err)
+		}
+	}
 	raised := false
 	for range 600 {
-		now = now.Add(time.Second)
+		ahead += time.Second
 		var known *store.Error
 		if err := s.Step(ctx); err != nil && !errors.As(err, &known) {
 			t.Fatal(err)

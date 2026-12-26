@@ -4,6 +4,7 @@ package simulator
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"time"
@@ -21,6 +22,8 @@ var Logins = []api.DemoLogin{
 	{Username: "reception", Password: demoPassword, Role: auth.Reception},
 	{Username: "nurse", Password: demoPassword, Role: auth.Nurse},
 	{Username: "doctor", Password: demoPassword, Role: auth.Doctor},
+	{Username: "lab", Password: demoPassword, Role: auth.Lab},
+	{Username: "pharmacist", Password: demoPassword, Role: auth.Pharmacist},
 }
 
 var (
@@ -49,9 +52,12 @@ func (s *Simulator) newPatient(ctx context.Context) (int64, error) {
 func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 	ago(6 * time.Hour)
 	for _, l := range Logins {
-		if _, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: l.Username, Name: "Demo " + string(l.Role), Role: l.Role, Password: l.Password, OnDuty: true}); err != nil {
+		name := "Demo " + string(l.Role)
+		id, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: l.Username, Name: name, Role: l.Role, Password: l.Password, OnDuty: true})
+		if err != nil {
 			return err
 		}
+		s.demo[l.Role] = store.Actor{ID: id, Name: name}
 	}
 	add := func(username, name string, role auth.Role) (store.Actor, error) {
 		id, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: username, Name: name, Role: role, Password: auth.RandomPassword(), OnDuty: true})
@@ -64,6 +70,12 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 	if s.nurse, err = add("a.rao", "Nurse Anil Rao", auth.Nurse); err != nil {
 		return err
 	}
+	if s.labTech, err = add("t.ncube", "Thandi Ncube", auth.Lab); err != nil {
+		return err
+	}
+	if s.pharmacist, err = add("k.wong", "Kai Wong", auth.Pharmacist); err != nil {
+		return err
+	}
 	for i, name := range []string{"Dr Mehta", "Dr Okoye", "Dr Lindqvist", "Dr Alvarez"} {
 		d, err := add(fmt.Sprintf("doctor%d", i+1), name, auth.Doctor)
 		if err != nil {
@@ -73,7 +85,7 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 	}
 
 	var beds [][]int64
-	var admitted []int64
+	var admitted, patients []int64
 	for _, w := range []struct {
 		name, code string
 		beds       int
@@ -110,11 +122,17 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 			if err := s.st.ConfirmArrival(ctx, s.nurse, a); err != nil {
 				return err
 			}
-			admitted = append(admitted, a)
+			admitted, patients = append(admitted, a), append(patients, p)
 		}
 	}
-	for past := 3 * time.Hour; past > 0; past -= 15 * time.Minute {
+	if err := errors.Join(s.seedStock(ctx), s.seedAppointments(ctx), s.seedCare(ctx, patients)); err != nil {
+		return err
+	}
+	for past := 330 * time.Minute; past > 0; past -= 15 * time.Minute {
 		ago(past)
+		if err := s.seedStep(ctx, past, patients); err != nil {
+			return err
+		}
 		for _, a := range admitted {
 			if err := s.st.RecordVitals(ctx, simulated, a, "simulator", s.next(a)); err != nil {
 				return err
@@ -139,6 +157,43 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 		ago(min(time.Duration(38-4*i)*time.Minute, sinceMidnight))
 		if err := s.outpatientArrival(ctx); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// seedStep plays out clinical work as the clock moves from the past to now.
+func (s *Simulator) seedStep(ctx context.Context, past time.Duration, patients []int64) error {
+	now := time.Now().Add(-past)
+	if err := s.attendPast(ctx, now); err != nil {
+		return err
+	}
+	if err := s.giveDoses(ctx, now.Add(-10*time.Minute), -1); err != nil {
+		return err
+	}
+	switch past {
+	case 2 * time.Hour:
+		for i, p := range patients[:10] {
+			doctor := pick(s.doctors)
+			if i < 3 {
+				doctor = s.demo[auth.Doctor]
+			}
+			if err := s.orderLab(ctx, doctor, p, 2); err != nil {
+				return err
+			}
+		}
+	case 105 * time.Minute:
+		return s.labStep(ctx, "ordered", now, 15)
+	case time.Hour:
+		return s.labStep(ctx, "collected", now, 11)
+	case 15 * time.Minute:
+		if err := s.seedCritical(ctx, patients[11]); err != nil {
+			return err
+		}
+		for _, p := range patients[14:19] {
+			if err := s.prescribe(ctx, p); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

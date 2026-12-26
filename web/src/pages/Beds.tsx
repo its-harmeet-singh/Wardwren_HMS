@@ -3,7 +3,12 @@ import { Link } from 'react-router-dom'
 import { post, type Admission, type Bed, type BedState, type Ward } from '../api'
 import { useLive } from '../live'
 import { useSession } from '../session'
-import { Allergies, Dialog, ErrorNote, Field, Form, Loaded, Page, Panel, bedStates, clock, duration, useAction, useNow } from '../ui'
+import { Allergies, ConfirmButton, Dialog, Empty, ErrorNote, Field, Form, Loaded, Page, Panel, bedStates, clock, duration, useAction, useNow } from '../ui'
+
+function State({ state, count }: { state: BedState; count?: number }) {
+  const { name, icon: Icon } = bedStates[state]
+  return <span className={`key ${state}`}><Icon size={15} aria-hidden />{name}{count !== undefined && <strong className="num">{count}</strong>}</span>
+}
 
 export function Beds() {
   const { can } = useSession()
@@ -18,32 +23,39 @@ export function Beds() {
   const assign = waiting.find((a) => a.id === assigning)
   const count = (state: BedState) => beds.data?.filter((b) => b.state === state).length ?? 0
   return (
-    <Page title="Beds" actions={<div className="legend">{(Object.keys(bedStates) as BedState[]).map((s) => <span key={s} className={`key ${s}`}>{bedStates[s]} <strong>{count(s)}</strong></span>)}</div>}>
+    <Page title="Beds" actions={<div className="legend">{(Object.keys(bedStates) as BedState[]).map((s) => <State key={s} state={s} count={count(s)} />)}</div>}>
       {waiting.length > 0 && (
-        <Panel title="Waiting for a bed">
+        <Panel title={`Waiting for a bed (${waiting.length})`}><div className="stack divided">
           {waiting.map((a) => (
             <div className="line" key={a.id}>
-              <span><Link to={`/patients/${a.patientId}`}>{a.patient}</Link> → {a.ward} <span className="muted">{a.reason}, {duration(now - a.requestedAt)}</span> <Allergies text={a.allergies} /></span>
+              <span className="tags"><Link to={`/patients/${a.patientId}`}>{a.patient}</Link><span>{a.ward}</span><span className="muted">{a.reason}, waiting {duration(now - a.requestedAt)}</span><Allergies text={a.allergies} /></span>
               <span className="actions">
-                {can('bed.assign') && <button onClick={() => setAssigning(a.id)}>Assign bed</button>}
                 {can('admission.request') && <CancelButton admissionId={a.id} />}
+                {can('bed.assign') && <button onClick={() => setAssigning(a.id)}>Assign bed</button>}
               </span>
             </div>
           ))}
-        </Panel>
+        </div></Panel>
       )}
-      <Loaded from={beds}>{(all) => <>{wards.data?.map((w) => (
-        <Panel key={w.id} title={w.name}>
-          <div className="beds">{all.filter((b) => b.wardId === w.id).map((b) => (
-            <button key={b.id} className={`bed ${b.state}`} onClick={() => setBedId(b.id)}>
-              <strong>{b.code}</strong><span>{b.patient ?? bedStates[b.state]}</span>
-              {b.state === 'reserved' && <small>Reserved{b.reservedUntil ? ` until ${clock(b.reservedUntil)}` : ''}</small>}
-            </button>
-          ))}</div>
-        </Panel>
-      ))}</>}</Loaded>
+      <Loaded from={beds}>{(all) => all.length === 0 ? <Empty>No beds yet. An admin can add wards and beds.</Empty> : <>{wards.data?.map((w) => {
+        const here = all.filter((b) => b.wardId === w.id)
+        return (
+          <Panel key={w.id} title={w.name} aside={<small>{here.filter((b) => b.state === 'free').length} of {here.length} free</small>}>
+            <div className="beds">{here.map((b) => {
+              const { name, icon: Icon } = bedStates[b.state]
+              return (
+                <button key={b.id} className={`bed ${b.state}`} onClick={() => setBedId(b.id)}>
+                  <header><strong className="num">{b.code}</strong><Icon size={16} aria-hidden /></header>
+                  <span>{b.patient ?? name}</span>
+                  {b.state === 'reserved' && <small>{b.reservedUntil ? `Held until ${clock(b.reservedUntil)}` : 'Reserved'}</small>}
+                </button>
+              )
+            })}</div>
+          </Panel>
+        )
+      })}</>}</Loaded>
       {bed && <BedDialog bed={bed} beds={beds.data ?? []} onClose={() => setBedId(0)} />}
-      {assign && <ChooseBed title={`Assign a bed to ${assign.patient}`} submit="Reserve bed" beds={beds.data ?? []} preferWard={assign.wardId}
+      {assign && <ChooseBed title={`Assign a bed to ${assign.patient}`} submit="Reserve bed" done="Bed reserved" beds={beds.data ?? []} preferWard={assign.wardId}
         onChoose={(id) => post(`/api/admissions/${assign.id}/reserve`, { bedId: id })} onClose={() => setAssigning(0)} />}
     </Page>
   )
@@ -51,11 +63,11 @@ export function Beds() {
 
 function CancelButton({ admissionId }: { admissionId: number }) {
   const action = useAction()
-  return <><button className="secondary" disabled={action.busy} onClick={() => action.run(() => post(`/api/admissions/${admissionId}/cancel`))}>Cancel request</button><ErrorNote>{action.error}</ErrorNote></>
+  return <><ErrorNote>{action.error}</ErrorNote><ConfirmButton label="Cancel request" confirm="Cancel this request" keep="Keep it" busy={action.busy} onConfirm={() => action.run(() => post(`/api/admissions/${admissionId}/cancel`), 'Request cancelled')} /></>
 }
 
-function ChooseBed({ title, submit, beds, preferWard, onChoose, onClose }: {
-  title: string; submit: string; beds: Bed[]; preferWard: number; onChoose: (bedId: number) => Promise<unknown>; onClose: () => void
+function ChooseBed({ title, submit, done, beds, preferWard, onChoose, onClose }: {
+  title: string; submit: string; done: string; beds: Bed[]; preferWard: number; onChoose: (bedId: number) => Promise<unknown>; onClose: () => void
 }) {
   const action = useAction()
   const free = beds.filter((b) => b.state === 'free').sort((a, b) => Number(b.wardId === preferWard) - Number(a.wardId === preferWard))
@@ -63,8 +75,8 @@ function ChooseBed({ title, submit, beds, preferWard, onChoose, onClose }: {
     <Dialog title={title} onClose={onClose}>
       {/* The error stays visible even if the last free bed has just gone. */}
       {free.length === 0 ? <><p>No beds are free.</p><ErrorNote>{action.error}</ErrorNote></> : (
-        <Form submit={submit} action={action} onSubmit={async (f) => { if (await action.run(() => onChoose(Number(f.get('bed'))))) onClose() }}>
-          <Field label="Free beds"><select name="bed">{free.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
+        <Form submit={submit} action={action} onSubmit={async (f) => { if (await action.run(() => onChoose(Number(f.get('bed'))), done)) onClose() }}>
+          <Field label="Free beds" hint="Beds in the requested ward come first"><select name="bed">{free.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
         </Form>
       )}
     </Dialog>
@@ -75,23 +87,24 @@ function BedDialog({ bed, beds, onClose }: { bed: Bed; beds: Bed[]; onClose: () 
   const { can } = useSession()
   const action = useAction()
   const [moving, setMoving] = useState(false)
-  const act = async (path: string, body?: unknown) => { if (await action.run(() => post(path, body))) onClose() }
+  const act = async (path: string, done: string, body?: unknown) => { if (await action.run(() => post(path, body), done)) onClose() }
   const admission = `/api/admissions/${bed.admissionId}`
-  if (moving) return <ChooseBed title={`Transfer ${bed.patient}`} submit="Transfer" beds={beds} preferWard={bed.wardId} onChoose={(id) => post(`${admission}/transfer`, { bedId: id })} onClose={onClose} />
+  if (moving) return <ChooseBed title={`Transfer ${bed.patient}`} submit="Transfer" done="Patient transferred" beds={beds} preferWard={bed.wardId} onChoose={(id) => post(`${admission}/transfer`, { bedId: id })} onClose={onClose} />
   return (
     <Dialog title={`Bed ${bed.code}`} onClose={onClose}>
-      <p><span className={`key ${bed.state}`}>{bedStates[bed.state]}</span> {bed.patient && <Link to={`/patients/${bed.patientId}`}>{bed.patient}</Link>}</p>
-      <div className="stack">
+      <p className="tags"><State state={bed.state} />{bed.patient && (can('patient.read') ? <Link to={`/patients/${bed.patientId}`}>{bed.patient}</Link> : bed.patient)}</p>
+      <div className="actions">
         {bed.state === 'occupied' && bed.admissionId && can('vitals.view') && <Link className="button" to={`/monitor/${bed.admissionId}`}>View vitals</Link>}
         {bed.state === 'occupied' && can('bed.assign') && <button className="secondary" onClick={() => setMoving(true)}>Transfer to another bed</button>}
-        {bed.state === 'occupied' && can('admission.request') && <button className="danger" disabled={action.busy} onClick={() => act(`${admission}/discharge`)}>Discharge {bed.patient}</button>}
-        {bed.state === 'reserved' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`${admission}/arrive`)}>Patient has arrived</button>}
-        {bed.state === 'reserved' && can('admission.request') && <button className="secondary" disabled={action.busy} onClick={() => act(`${admission}/cancel`)}>Cancel admission</button>}
-        {bed.state === 'cleaning' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/clean`)}>Mark as clean</button>}
-        {bed.state === 'free' && can('ward.manage') && <button className="secondary" disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, { inService: false })}>Take out of service</button>}
-        {bed.state === 'out_of_service' && can('ward.manage') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, { inService: true })}>Return to service</button>}
+        {bed.state === 'occupied' && can('admission.request') && <ConfirmButton label="Discharge" confirm={`Discharge ${bed.patient}`} keep="Not yet" busy={action.busy} onConfirm={() => act(`${admission}/discharge`, 'Patient discharged')} />}
+        {bed.state === 'reserved' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`${admission}/arrive`, 'Patient admitted')}>Patient has arrived</button>}
+        {bed.state === 'reserved' && can('admission.request') && <ConfirmButton label="Cancel admission" confirm="Cancel this admission" keep="Keep it" busy={action.busy} onConfirm={() => act(`${admission}/cancel`, 'Admission cancelled')} />}
+        {bed.state === 'cleaning' && can('bed.assign') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/clean`, `${bed.code} is free`)}>Mark as clean</button>}
+        {bed.state === 'free' && can('ward.manage') && <button className="secondary" disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, `${bed.code} is out of service`, { inService: false })}>Take out of service</button>}
+        {bed.state === 'out_of_service' && can('ward.manage') && <button disabled={action.busy} onClick={() => act(`/api/beds/${bed.id}/service`, `${bed.code} is back in service`, { inService: true })}>Return to service</button>}
       </div>
-      <ErrorNote>{action.error}</ErrorNote>
+      {bed.state === 'occupied' && can('admission.request') && <small>Discharging stops the patient's medicines and sends the bed for cleaning.</small>}
+      <ErrorNote focus>{action.error}</ErrorNote>
     </Dialog>
   )
 }

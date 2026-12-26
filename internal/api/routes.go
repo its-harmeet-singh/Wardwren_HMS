@@ -2,6 +2,7 @@ package api
 
 import (
 	"strconv"
+	"time"
 
 	"hms/internal/auth"
 	"hms/internal/store"
@@ -11,9 +12,13 @@ import (
 type profileView struct {
 	store.Staff
 	Permissions []auth.Permission `json:"permissions"`
+	UTCOffset   int               `json:"utcOffset"` // minutes; the interface shows the hospital's time
 }
 
-func profile(s store.Staff) profileView { return profileView{s, auth.PermissionsOf(s.Role)} }
+func profile(s store.Staff) profileView {
+	_, offset := time.Now().Zone()
+	return profileView{s, auth.PermissionsOf(s.Role), offset / 60}
+}
 
 type created struct {
 	ID int64 `json:"id"`

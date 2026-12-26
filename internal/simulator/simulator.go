@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"hms/internal/auth"
 	"hms/internal/store"
 	"hms/internal/vitals"
 )
@@ -28,21 +29,24 @@ type Clock struct{ behind atomic.Int64 }
 func (c *Clock) Now() time.Time { return time.Now().Add(-time.Duration(c.behind.Load())) }
 
 type Simulator struct {
-	st               *store.Store
-	reception, nurse store.Actor
-	doctors          []store.Actor
-	wards            []int64
-	turn             int
-	step             int
-	base             map[int64]vitals.Reading // each patient's usual readings
-	sick             map[int64]int            // readings since a patient began to deteriorate
-	mine             map[int64]bool           // admissions the simulator started
+	st                  *store.Store
+	reception, nurse    store.Actor
+	labTech, pharmacist store.Actor
+	demo                map[auth.Role]store.Actor // the visitor's accounts
+	medicines           []int64
+	doctors             []store.Actor
+	wards               []int64
+	turn                int
+	step                int
+	base                map[int64]vitals.Reading // each patient's usual readings
+	sick                map[int64]int            // readings since a patient began to deteriorate
+	mine                map[int64]bool           // admissions the simulator started
 }
 
 // New fills an empty database. ago sets how far in the past the store's clock
 // is; it ends at zero.
 func New(ctx context.Context, st *store.Store, ago func(time.Duration)) (*Simulator, error) {
-	s := &Simulator{st: st, base: map[int64]vitals.Reading{}, sick: map[int64]int{}, mine: map[int64]bool{}}
+	s := &Simulator{st: st, base: map[int64]vitals.Reading{}, sick: map[int64]int{}, mine: map[int64]bool{}, demo: map[auth.Role]store.Actor{}}
 	defer ago(0)
 	return s, s.seed(ctx, ago)
 }
@@ -85,7 +89,7 @@ func (s *Simulator) Step(ctx context.Context) error {
 	case 35:
 		return s.moveBeds(ctx)
 	}
-	return nil
+	return s.clinicalStep(ctx)
 }
 
 func (s *Simulator) measure(ctx context.Context) error {

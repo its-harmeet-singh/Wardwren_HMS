@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { get } from './api'
 
-export type Topic = 'patients' | 'queue' | 'emergency' | 'beds' | 'vitals' | 'alerts' | 'staff'
+export type Topic = 'patients' | 'queue' | 'emergency' | 'beds' | 'vitals' | 'alerts' | 'staff' | 'appointments' | 'chart' | 'pharmacy' | 'doses' | 'lab'
 export type Status = 'connecting' | 'live' | 'reconnecting'
 
 type Listener = (changed: Set<string> | 'everything') => void
