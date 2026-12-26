@@ -12,9 +12,10 @@ const (
 	Doctor     Role = "doctor"
 	Lab        Role = "lab"
 	Pharmacist Role = "pharmacist"
+	Billing    Role = "billing"
 )
 
-var Roles = []Role{Admin, Reception, Nurse, Doctor, Lab, Pharmacist}
+var Roles = []Role{Admin, Reception, Nurse, Doctor, Lab, Pharmacist, Billing}
 
 type Permission string
 
@@ -55,6 +56,14 @@ const (
 	LabOrder         Permission = "lab.order" // also review results
 	LabCollect       Permission = "lab.collect"
 	LabResult        Permission = "lab.result"
+	TheatreView      Permission = "theatre.view"
+	TheatreSchedule  Permission = "theatre.schedule" // also cancel
+	TheatreRun       Permission = "theatre.run"
+	InsuranceEdit    Permission = "insurance.edit"
+	BillingManage    Permission = "billing.manage"
+	PriceManage      Permission = "price.manage"
+	ShiftManage      Permission = "shift.manage"
+	ReportView       Permission = "report.view"
 )
 
 var granted = map[Permission][]Role{
@@ -94,6 +103,14 @@ var granted = map[Permission][]Role{
 	LabOrder:         {Doctor},
 	LabCollect:       {Nurse, Lab},
 	LabResult:        {Lab},
+	TheatreView:      {Nurse, Doctor},
+	TheatreSchedule:  {Doctor},
+	TheatreRun:       {Nurse, Doctor},
+	InsuranceEdit:    {Reception, Billing},
+	BillingManage:    {Billing},
+	PriceManage:      {Admin}, // whoever sends the bills does not set the prices
+	ShiftManage:      {Admin},
+	ReportView:       {Admin},
 }
 
 func Can(r Role, p Permission) bool { return slices.Contains(granted[p], r) }

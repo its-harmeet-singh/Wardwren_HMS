@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -53,7 +54,7 @@ type bedChoice struct {
 	BedID int64 `json:"bedId"`
 }
 
-var routes = append(clinicalRoutes, []route{
+var routes = slices.Concat(clinicalRoutes, operationsRoutes, []route{
 	{"GET", "/api/me", "", func(s *server, r *request) (any, error) { return profile(r.staff), nil }},
 	{"POST", "/api/me/duty", "", withBody(func(s *server, r *request, in struct {
 		OnDuty bool `json:"onDuty"`
@@ -194,8 +195,8 @@ var routes = append(clinicalRoutes, []route{
 	{"POST", "/api/admissions/{id}/transfer", auth.BedAssign, withBody(func(s *server, r *request, in bedChoice) error {
 		return s.Store.Transfer(r.Context(), r.staff.Actor(), r.id(), in.BedID)
 	})},
-	{"POST", "/api/admissions/{id}/discharge", auth.AdmissionRequest, withBody(func(s *server, r *request, _ nothing) error {
-		return s.Store.Discharge(r.Context(), r.staff.Actor(), r.id())
+	{"POST", "/api/admissions/{id}/discharge", auth.AdmissionRequest, withBody(func(s *server, r *request, in store.SummaryInput) error {
+		return s.Store.Discharge(r.Context(), r.staff.Actor(), r.id(), in)
 	})},
 	{"POST", "/api/admissions/{id}/cancel", auth.AdmissionRequest, withBody(func(s *server, r *request, _ nothing) error {
 		return s.Store.CancelAdmission(r.Context(), r.staff.Actor(), r.id())
@@ -219,7 +220,7 @@ var routes = append(clinicalRoutes, []route{
 	{"POST", "/api/alerts/{id}/ack", auth.AlertAck, withBody(func(s *server, r *request, _ nothing) error {
 		return s.Store.Acknowledge(r.Context(), r.staff.Actor(), r.id())
 	})},
-}...)
+})
 
 type alertView struct {
 	store.AlertView

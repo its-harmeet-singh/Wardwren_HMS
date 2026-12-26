@@ -225,11 +225,16 @@ func (s *Store) ConfirmArrival(ctx context.Context, by Actor, admissionID int64)
 		if err := c.setBed(a.bed, "reserved", "occupied", errBedTaken); err != nil {
 			return err
 		}
-		if err := c.exec(`UPDATE admissions SET state='active', reserved_until=NULL, admitted_at=? WHERE id=?`, ms(c.now), a.id); err != nil {
+		if err := c.exec(`UPDATE admissions SET state='active', reserved_until=NULL, admitted_at=?1, ward_since=?1 WHERE id=?2`, ms(c.now), a.id); err != nil {
 			return err
 		}
 		c.touch(TopicEmergency, TopicVitals)
-		return c.exec(`UPDATE emergency SET state='admitted', closed_at=? WHERE patient_id=? AND state='waiting'`, ms(c.now), a.patient)
+		seen, err := list(ctx, c, func(r *sql.Rows, id *int64) error { return r.Scan(id) },
+			`UPDATE emergency SET state='admitted', closed_at=? WHERE patient_id=? AND state='waiting' RETURNING id`, ms(c.now), a.patient)
+		if err != nil || len(seen) == 0 {
+			return err
+		}
+		return c.chargeFee(a.patient, "emergency", seen[0])
 	})
 }
 
@@ -244,27 +249,11 @@ func (s *Store) Transfer(ctx context.Context, by Actor, admissionID, bedID int64
 		if err := c.setBed(a.bed, "occupied", "cleaning", fail(Conflict, "The current bed has changed")); err != nil {
 			return err
 		}
-		c.touch(TopicVitals, TopicAlerts)
-		return c.exec(`UPDATE admissions SET bed_id=?1, ward_id=(SELECT ward_id FROM beds WHERE id=?1) WHERE id=?2`, bedID, a.id)
-	})
-}
-
-func (s *Store) Discharge(ctx context.Context, by Actor, admissionID int64) error {
-	return s.onAdmission(ctx, by, admissionID, "discharge", func(c *change, a admission) error {
-		if a.state != "active" {
-			return fail(Conflict, "This patient is not on a ward")
-		}
-		if err := c.setBed(a.bed, "occupied", "cleaning", fail(Conflict, "The current bed has changed")); err != nil {
-			return err
-		}
-		if err := c.exec(`UPDATE alerts SET status='closed', closed_at=? WHERE admission_id=? AND status<>'closed'`, ms(c.now), a.id); err != nil {
-			return err
-		}
-		if err := c.stopMedicines(`admission_id=?`, a.id); err != nil {
+		if err := c.chargeWard(a, false); err != nil {
 			return err
 		}
 		c.touch(TopicVitals, TopicAlerts)
-		return c.exec(`UPDATE admissions SET state='discharged', discharged_at=? WHERE id=?`, ms(c.now), a.id)
+		return c.exec(`UPDATE admissions SET bed_id=?1, ward_id=(SELECT ward_id FROM beds WHERE id=?1), ward_since=?2 WHERE id=?3`, bedID, ms(c.now), a.id)
 	})
 }
 

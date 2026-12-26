@@ -96,6 +96,12 @@ func (s *Store) Book(ctx context.Context, by Actor, b Booking) (int64, error) {
 		} else if busy {
 			return fail(Conflict, "This patient has another appointment at that time")
 		}
+		if operating, err := c.exists(`SELECT 1 FROM operations WHERE surgeon_id=? AND state IN ('scheduled','in_theatre') AND starts_at<? AND ends_at>?`,
+			b.DoctorID, b.StartsAt+slotLength.Milliseconds(), b.StartsAt); err != nil {
+			return err
+		} else if operating {
+			return fail(Conflict, "The doctor is operating at that time")
+		}
 		var err error
 		if id, err = c.insert(`INSERT INTO appointments(patient_id,doctor_id,department_id,starts_at,reason,created_at) VALUES(?,?,?,?,?,?)`,
 			b.PatientID, b.DoctorID, b.DepartmentID, b.StartsAt, b.Reason, ms(c.now)); err != nil {

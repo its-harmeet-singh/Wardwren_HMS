@@ -35,7 +35,14 @@ func TestTenMinutesOfActivity(t *testing.T) {
 		"lab work":      func() (int, error) { l, err := st.LabWork(ctx); return len(l), err },
 		"medicines":     func() (int, error) { l, err := st.Medicines(ctx); return len(l), err },
 		"doses":         func() (int, error) { l, err := st.Doses(ctx); return len(l), err },
-		"results":       func() (int, error) { l, err := st.UnseenResults(ctx, s.demo[auth.Doctor]); return len(l), err },
+		"accounts":      func() (int, error) { l, err := st.Accounts(ctx); return len(l), err },
+		"invoices":      func() (int, error) { l, err := st.Invoices(ctx); return len(l), err },
+		"operations":    func() (int, error) { l, err := st.Operations(ctx, ""); return len(l), err },
+		"history": func() (int, error) {
+			r, err := st.Report(ctx, time.Now().AddDate(0, 0, -historyDays).Format(time.DateOnly), "")
+			return min(r.Discharges, int(r.Collected), r.Days[0].Emergency, r.EmergencySeen), err
+		},
+		"results": func() (int, error) { l, err := st.UnseenResults(ctx, s.demo[auth.Doctor]); return len(l), err },
 	} {
 		if n, err := check(); err != nil || n == 0 {
 			t.Errorf("no %s after seeding (%v)", name, err)

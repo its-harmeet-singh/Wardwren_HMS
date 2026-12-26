@@ -140,7 +140,7 @@ func TestDoseIsRecordedOnceAndDischargeCancelsTheRest(t *testing.T) {
 	if won := race(6, func(int) error { return f.RecordDose(ctx, f.nurse, first.ID, "given", "") }); won != 1 {
 		t.Fatalf("recorded %d times", won)
 	}
-	ok(t, f.Discharge(ctx, f.doctor, a))
+	ok(t, f.Discharge(ctx, f.doctor, a, leaving))
 	var due int
 	ok(t, f.db.QueryRow(`SELECT COUNT(*) FROM doses WHERE state='due'`).Scan(&due))
 	if due != 0 {

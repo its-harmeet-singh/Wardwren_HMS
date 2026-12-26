@@ -185,7 +185,7 @@ func TestTransferIsOneStep(t *testing.T) {
 	if f.bedState(f.beds[0]) != "cleaning" || f.bedState(f.beds[2]) != "occupied" {
 		t.Fatal("beds are wrong after transfer")
 	}
-	ok(t, f.Discharge(ctx, f.doctor, b))
+	ok(t, f.Discharge(ctx, f.doctor, b, leaving))
 	if f.bedState(f.beds[1]) != "cleaning" {
 		t.Fatal("bed was not sent to cleaning")
 	}
@@ -237,7 +237,7 @@ func TestAlertSurvivesRestartAndClosesOnDischarge(t *testing.T) {
 	}
 	ok(t, f.Acknowledge(ctx, f.nurse, list[0].ID))
 	wantKind(t, f.Acknowledge(ctx, f.doctor, list[0].ID), Conflict)
-	ok(t, f.Discharge(ctx, f.doctor, a))
+	ok(t, f.Discharge(ctx, f.doctor, a, leaving))
 	if list = must[[]AlertView](t)(f.Alerts(ctx)); len(list) != 0 {
 		t.Fatal("alert is still open after discharge")
 	}

@@ -139,6 +139,10 @@ func (s *Store) UpdateStaff(ctx context.Context, by Actor, id int64, u StaffUpda
 		}
 		if !u.Active {
 			detail += ", deactivated"
+			if err := c.exec(`DELETE FROM shifts WHERE staff_id=? AND day>=?`, id, c.now.Format(time.DateOnly)); err != nil {
+				return err
+			}
+			c.touch(TopicShifts)
 		}
 		if !u.Active || hash != "" {
 			if err := c.exec(`DELETE FROM sessions WHERE staff_id=?`, id); err != nil {

@@ -249,6 +249,14 @@ func (s *Store) Dispense(ctx context.Context, by Actor, id int64) error {
 		if left > 0 {
 			return fail(Conflict, "Not enough stock: %d needed, %d available", needed, needed-left)
 		}
+		var name string
+		var price int64
+		if err := c.get(nil, []any{&name, &price}, `SELECT name||' '||strength,price FROM medicines WHERE id=?`, medicine); err != nil {
+			return err
+		}
+		if err := c.charge(patient, "medicine", name, int64(needed), price, id); err != nil {
+			return err
+		}
 		if admission != 0 {
 			for _, at := range medication.Schedule(c.now, times, days) {
 				if err := c.exec(`INSERT INTO doses(prescription_id,due_at) VALUES(?,?)`, id, ms(at)); err != nil {

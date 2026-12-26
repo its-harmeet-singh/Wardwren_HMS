@@ -34,6 +34,9 @@ const (
 	TopicPharmacy  = "pharmacy"
 	TopicDoses     = "doses"
 	TopicLab       = "lab"
+	TopicTheatre   = "theatre"
+	TopicBilling   = "billing"
+	TopicShifts    = "shifts"
 )
 
 type Kind int
@@ -103,7 +106,7 @@ func openDB(path string) (*sql.DB, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
-const migrationCount = 2
+const migrationCount = 3
 
 // migrate brings the database up to the given version. Foreign keys are off
 // while tables are rebuilt, and everything is checked before it is kept.

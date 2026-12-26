@@ -320,6 +320,10 @@ func (s *Simulator) newOrders(ctx context.Context) error {
 func (s *Simulator) clinicalStep(ctx context.Context) error {
 	settled := time.Now().Add(-patience)
 	switch s.step % 40 {
+	case 8:
+		return s.theatreStep(ctx)
+	case 32:
+		return s.billingStep(ctx)
 	case 2:
 		return s.labStep(ctx, "ordered", settled, 2)
 	case 12:

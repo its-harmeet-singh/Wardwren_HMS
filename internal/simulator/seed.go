@@ -24,6 +24,7 @@ var Logins = []api.DemoLogin{
 	{Username: "doctor", Password: demoPassword, Role: auth.Doctor},
 	{Username: "lab", Password: demoPassword, Role: auth.Lab},
 	{Username: "pharmacist", Password: demoPassword, Role: auth.Pharmacist},
+	{Username: "billing", Password: demoPassword, Role: auth.Billing},
 }
 
 var (
@@ -50,7 +51,7 @@ func (s *Simulator) newPatient(ctx context.Context) (int64, error) {
 }
 
 func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
-	ago(6 * time.Hour)
+	ago((historyDays + 1) * 24 * time.Hour)
 	for _, l := range Logins {
 		name := "Demo " + string(l.Role)
 		id, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: l.Username, Name: name, Role: l.Role, Password: l.Password, OnDuty: true})
@@ -75,6 +76,17 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 	}
 	if s.pharmacist, err = add("k.wong", "Kai Wong", auth.Pharmacist); err != nil {
 		return err
+	}
+	if s.clerk, err = add("e.novak", "Eva Novak", auth.Billing); err != nil {
+		return err
+	}
+	nurses := []store.Actor{s.demo[auth.Nurse], s.nurse}
+	for i, name := range []string{"Nurse Ada Lind", "Nurse Joseph Banda", "Nurse Mei Tan", "Nurse Carlos Vega"} {
+		n, err := add(fmt.Sprintf("nurse%d", i+1), name, auth.Nurse)
+		if err != nil {
+			return err
+		}
+		nurses = append(nurses, n)
 	}
 	for i, name := range []string{"Dr Mehta", "Dr Okoye", "Dr Lindqvist", "Dr Alvarez"} {
 		d, err := add(fmt.Sprintf("doctor%d", i+1), name, auth.Doctor)
@@ -105,6 +117,14 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 		}
 		beds = append(beds, ids)
 	}
+	if err := errors.Join(s.seedPrices(ctx), s.seedHistory(ctx, ago)); err != nil {
+		return err
+	}
+	ago(8 * 24 * time.Hour)
+	if err := s.seedShifts(ctx, append(append([]store.Actor{s.demo[auth.Doctor]}, s.doctors...), nurses...)); err != nil {
+		return err
+	}
+	ago(6 * time.Hour)
 	for w, ids := range beds {
 		for _, bed := range ids[:len(ids)*2/3] {
 			p, err := s.newPatient(ctx)
@@ -125,7 +145,7 @@ func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
 			admitted, patients = append(admitted, a), append(patients, p)
 		}
 	}
-	if err := errors.Join(s.seedStock(ctx), s.seedAppointments(ctx), s.seedCare(ctx, patients)); err != nil {
+	if err := errors.Join(s.seedStock(ctx), s.seedPrices(ctx), s.seedAppointments(ctx), s.seedCare(ctx, patients)); err != nil {
 		return err
 	}
 	for past := 330 * time.Minute; past > 0; past -= 15 * time.Minute {
@@ -172,7 +192,12 @@ func (s *Simulator) seedStep(ctx context.Context, past time.Duration, patients [
 		return err
 	}
 	switch past {
+	case 30 * time.Minute, 45 * time.Minute:
+		return s.theatreStep(ctx)
 	case 2 * time.Hour:
+		if err := s.seedTheatres(ctx, patients); err != nil {
+			return err
+		}
 		for i, p := range patients[:10] {
 			doctor := pick(s.doctors)
 			if i < 3 {

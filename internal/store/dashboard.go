@@ -27,7 +27,15 @@ type DashboardAlert struct {
 	Level          int            `json:"level"`
 }
 
+// TheatreUse says what a theatre is doing without naming the patient.
+type TheatreUse struct {
+	Name  string `json:"name"`
+	Until int64  `json:"until"` // planned end of the current operation, 0 if free
+	Next  int64  `json:"next"`  // start of the next one today, 0 if none
+}
+
 type Dashboard struct {
+	Theatres        []TheatreUse      `json:"theatres"`
 	Wards           []WardLoad        `json:"wards"`
 	Waiting         int               `json:"waiting"`
 	OldestWaiting   int64             `json:"oldestWaiting"`   // issue time, 0 if none
@@ -97,13 +105,19 @@ func (s *Store) Dashboard(ctx context.Context) (Dashboard, error) {
 		return d, err
 	}
 	now := s.now()
+	tomorrow := ms(time.Date(y, m, day+1, 0, 0, 0, 0, now.Location()))
+	if d.Theatres, err = list(ctx, s.db, func(r *sql.Rows, v *TheatreUse) error { return r.Scan(&v.Name, &v.Until, &v.Next) },
+		`SELECT t.name,COALESCE((SELECT ends_at FROM operations WHERE theatre_id=t.id AND state='in_theatre'),0),
+		COALESCE((SELECT MIN(starts_at) FROM operations WHERE theatre_id=t.id AND state='scheduled' AND starts_at<?),0) FROM theatres t ORDER BY t.id`, tomorrow); err != nil {
+		return d, err
+	}
 	err = s.db.QueryRowContext(ctx, `SELECT
 		(SELECT COUNT(*) FROM appointments WHERE state='booked' AND starts_at>=?1 AND starts_at<?2),
 		(SELECT COUNT(*) FROM lab_orders WHERE state IN ('ordered','collected')),
 		(SELECT COUNT(*) FROM prescriptions WHERE state='ordered'),
 		(SELECT COUNT(*) FROM medicines m WHERE m.reorder_level>(SELECT COALESCE(SUM(quantity),0) FROM batches WHERE medicine_id=m.id AND expires_on>=?3)),
 		(SELECT COUNT(*) FROM doses WHERE state='due' AND due_at<?4)`,
-		midnight, ms(time.Date(y, m, day+1, 0, 0, 0, 0, now.Location())), s.today(), ms(now.Add(-medication.Window))).
+		midnight, tomorrow, s.today(), ms(now.Add(-medication.Window))).
 		Scan(&d.Appointments, &d.LabPending, &d.ToDispense, &d.LowStock, &d.OverdueDoses)
 	return d, err
 }

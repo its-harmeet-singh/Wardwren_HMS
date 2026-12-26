@@ -135,14 +135,18 @@ func (s *Store) EnterResult(ctx context.Context, by Actor, id int64, value *floa
 		return fail(Invalid, "Enter a valid result")
 	}
 	return s.write(ctx, by, func(c *change) error {
-		var patient int64
+		var patient, price int64
+		var name string
 		var r lab.Range
-		if err := c.get(fail(Conflict, "Collect the sample first, or this result is already in"), []any{&patient, &r.Low, &r.High, &r.CriticalLow, &r.CriticalHigh},
-			`SELECT o.patient_id,t.low,t.high,t.critical_low,t.critical_high FROM lab_orders o JOIN lab_tests t ON t.id=o.test_id WHERE o.id=? AND o.state='collected'`, id); err != nil {
+		if err := c.get(fail(Conflict, "Collect the sample first, or this result is already in"), []any{&patient, &name, &price, &r.Low, &r.High, &r.CriticalLow, &r.CriticalHigh},
+			`SELECT o.patient_id,t.name,t.price,t.low,t.high,t.critical_low,t.critical_high FROM lab_orders o JOIN lab_tests t ON t.id=o.test_id WHERE o.id=? AND o.state='collected'`, id); err != nil {
 			return err
 		}
 		if err := c.exec(`UPDATE lab_orders SET state='resulted',resulted_at=?,resulted_by=?,value=?,flag=?,comment=? WHERE id=?`,
 			ms(c.now), by.ID, *value, r.Flag(*value), comment, id); err != nil {
+			return err
+		}
+		if err := c.charge(patient, "lab", name, 1, price, id); err != nil {
 			return err
 		}
 		c.touch(TopicLab, TopicChart)

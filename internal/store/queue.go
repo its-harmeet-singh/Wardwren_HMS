@@ -149,6 +149,11 @@ func (s *Store) MoveToken(ctx context.Context, by Actor, id int64, to string) er
 			}
 			c.touch(TopicVisits)
 		}
+		if to == "done" {
+			if err := c.chargeFee(patient, "consultation", id); err != nil {
+				return err
+			}
+		}
 		c.touch(TopicQueue)
 		return c.audit("token."+to, "patient", patient, "")
 	})
@@ -257,6 +262,11 @@ func (s *Store) CloseEmergency(ctx context.Context, by Actor, id int64, outcome 
 			return err
 		} else if pending {
 			return fail(Conflict, "Cancel this patient's admission request first")
+		}
+		if outcome == "treated" {
+			if err := c.chargeFee(patient, "emergency", id); err != nil {
+				return err
+			}
 		}
 		c.touch(TopicEmergency)
 		return c.audit("emergency."+outcome, "patient", patient, "")

@@ -194,7 +194,7 @@ func TestWholeJourneyReachesAnotherSessionLive(t *testing.T) {
 		t.Fatal("alert went to doctors straight away")
 	}
 	nurse.need("POST", fmt.Sprintf("/api/alerts/%d/ack", alerts[0].ID), `{}`)
-	doctor.need("POST", fmt.Sprintf("/api/admissions/%d/discharge", a), `{}`)
+	doctor.need("POST", fmt.Sprintf("/api/admissions/%d/discharge", a), `{"diagnosis":"x","treatment":"x","instructions":"x"}`)
 	if _, text = admin.do("GET", "/api/dashboard", ""); strings.Contains(text, "Asha") {
 		t.Fatal("dashboard names a patient")
 	}

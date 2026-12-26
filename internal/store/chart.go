@@ -26,6 +26,8 @@ type Chart struct {
 	Notes         []Note         `json:"notes"`
 	Prescriptions []Prescription `json:"prescriptions"`
 	Lab           []LabOrder     `json:"lab"`
+	Stays         []Stay         `json:"stays"`
+	Operations    []Operation    `json:"operations"`
 }
 
 func (s *Store) Chart(ctx context.Context, patientID int64) (Chart, error) {
@@ -40,7 +42,13 @@ func (s *Store) Chart(ctx context.Context, patientID int64) (Chart, error) {
 	if c.Prescriptions, err = s.prescriptions(ctx, `r.patient_id=? ORDER BY r.id DESC LIMIT 200`, patientID); err != nil {
 		return c, err
 	}
-	c.Lab, err = s.labOrders(ctx, `o.patient_id=? AND o.state<>'cancelled' ORDER BY o.id DESC LIMIT 200`, patientID)
+	if c.Lab, err = s.labOrders(ctx, `o.patient_id=? AND o.state<>'cancelled' ORDER BY o.id DESC LIMIT 200`, patientID); err != nil {
+		return c, err
+	}
+	if c.Stays, err = s.stays(ctx, patientID); err != nil {
+		return c, err
+	}
+	c.Operations, err = s.operations(ctx, `o.patient_id=? ORDER BY o.starts_at DESC`, patientID)
 	return c, err
 }
 

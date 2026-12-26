@@ -32,6 +32,7 @@ type Simulator struct {
 	st                  *store.Store
 	reception, nurse    store.Actor
 	labTech, pharmacist store.Actor
+	clerk               store.Actor
 	demo                map[auth.Role]store.Actor // the visitor's accounts
 	medicines           []int64
 	doctors             []store.Actor
@@ -282,7 +283,7 @@ func (s *Simulator) moveBeds(ctx context.Context) error {
 	if occupied*4 > len(beds)*3 { // over three quarters full
 		for _, a := range admissions {
 			if _, sick := s.sick[a.ID]; a.State == "active" && s.mine[a.ID] && !sick {
-				return s.st.Discharge(ctx, pick(s.doctors), a.ID)
+				return s.st.Discharge(ctx, pick(s.doctors), a.ID, summary())
 			}
 		}
 	}
