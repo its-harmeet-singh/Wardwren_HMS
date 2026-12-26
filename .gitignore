@@ -1,0 +1,12 @@
+# Local secrets
+.env
+.env.local
+.env.*.local
+
+# Hospital Management System
+*.db
+*.db-shm
+*.db-wal
+node_modules/
+/hms
+/hms.exe
