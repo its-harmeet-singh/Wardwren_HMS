@@ -35,9 +35,9 @@ export function Reports() {
           <>
             <div className="stats">
               <Figure name="Average stay" value={r.discharges ? `${(r.averageStay / 86_400_000).toFixed(1)} days` : '–'} note={`${r.discharges} discharged`} />
-              <Figure name="Emergency wait" value={r.emergencySeen ? duration(r.emergencyWait) : '–'} note={r.emergencySeen ? `Median. ${Math.round((r.emergencyOnTarget / r.emergencySeen) * 100)}% within target` : 'Nobody seen'} />
+              <Figure name="Time in emergency" value={r.emergencySeen ? duration(r.emergencyWait) : '–'} note={r.emergencySeen ? `Median until treated or admitted. ${Math.round((r.emergencyOnTarget / r.emergencySeen) * 100)}% within triage target` : 'Nobody treated'} />
               <Figure name="Lab results" value={r.labTurnaround ? duration(r.labTurnaround) : '–'} note="Median, order to result" />
-              <Figure name="Missed or cancelled" value={r.noShows + r.cancelled} note={`${r.noShows} outpatients, ${r.cancelled} operations`} />
+              <Figure name="Missed or cancelled" value={r.noShows + r.cancelled} note={`Outpatients ${r.noShows}, operations ${r.cancelled}`} />
               <Figure name="Invoiced" value={money(invoiced)} note="In this period" />
               <Figure name="Collected" value={money(r.collected)} note="In this period" />
               <Figure name="Still to be paid" value={money(r.outstanding)} note="All unpaid invoices" />

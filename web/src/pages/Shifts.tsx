@@ -42,7 +42,7 @@ export function Shifts() {
               <tbody>{r.staff.map((s) => (
                 <tr key={s.id}><th scope="row">{s.name}<br /><small className="cap">{s.role}</small></th>
                   {days.map((d) => (
-                    <td key={d}><select className={at(s.id, d)} aria-label={`${s.name}, ${short(d)}`} value={at(s.id, d)} disabled={d < today || action.busy} onChange={(e) => set(s.id, d, e.target.value)}>
+                    <td key={d}><select className={`is-${at(s.id, d)}`} aria-label={`${s.name}, ${short(d)}`} value={at(s.id, d)} disabled={d < today || action.busy} onChange={(e) => set(s.id, d, e.target.value)}>
                       <option value="">Off</option>{kinds.map((p) => <option key={p} value={p}>{periods[p].name}</option>)}
                     </select></td>
                   ))}</tr>

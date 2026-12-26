@@ -77,7 +77,7 @@ function ChooseBed({ title, submit, done, beds, preferWard, onChoose, onClose }:
       {/* The error stays visible even if the last free bed has just gone. */}
       {free.length === 0 ? <><p>No beds are free.</p><ErrorNote>{action.error}</ErrorNote></> : (
         <Form submit={submit} action={action} onSubmit={async (f) => { if (await action.run(() => onChoose(Number(f.get('bed'))), done)) onClose() }}>
-          <Field label="Free beds" hint="Beds in the requested ward come first"><select name="bed">{free.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
+          <Field label="Free beds" hint="Beds in the requested ward come first"><select name="bed" required>{free.map((b) => <option key={b.id} value={b.id}>{b.code}</option>)}</select></Field>
         </Form>
       )}
     </Dialog>

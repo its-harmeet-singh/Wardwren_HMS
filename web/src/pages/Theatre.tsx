@@ -138,12 +138,12 @@ export function OperationForm({ patient, day: firstDay, onClose }: { patient?: P
           setProcedure(id)
           setMinutes(Math.ceil((procedures.data?.find((p) => p.id === id)?.minutes ?? 60) / 15) * 15)
         }}><option value="" disabled>Choose…</option>{procedures.data?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-        {doctors.data && <Field label="Surgeon"><select name="surgeon" defaultValue={me.id}>{doctors.data.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>}
+        <Field label="Surgeon"><select key={doctors.data ? 1 : 0} name="surgeon" required defaultValue={me.id}>{doctors.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
         <div className="grid">
-          <Field label="Theatre"><select value={room} onChange={(e) => setTheatre(Number(e.target.value))}>{theatres.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+          <Field label="Theatre"><select required value={room} onChange={(e) => setTheatre(Number(e.target.value))}>{theatres.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
           <Field label="Length"><select value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>{options.map((m) => <option key={m} value={m}>{duration(m * 60_000)}</option>)}</select></Field>
           <Field label="Day"><input type="date" required min={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></Field>
-          <Field label="Start" hint="Only free times are listed"><select value={at ?? ''} disabled={free.length === 0} onChange={(e) => setTime(Number(e.target.value))}>{free.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select></Field>
+          <Field label="Start" hint="Only free times are listed"><select required value={at ?? ''} disabled={free.length === 0} onChange={(e) => setTime(Number(e.target.value))}>{free.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select></Field>
         </div>
       </Form>
     </Dialog>

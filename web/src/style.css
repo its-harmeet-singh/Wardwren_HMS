@@ -269,9 +269,9 @@ form { display: grid; gap: .85rem; }
 .roster th[scope=row] { position: sticky; left: 0; z-index: 1; min-width: 150px; color: var(--ink); font-size: .93rem; }
 .roster th.today { color: var(--primary-dark); font-weight: 600; box-shadow: inset 0 -3px var(--primary); }
 .roster select { padding: .2rem .3rem; border-color: var(--line); }
-.roster select.early { background: var(--amber-tint); }
-.roster select.late { background: var(--tint); }
-.roster select.night { background: #dfe5f5; }
+.roster select.is-early { background: var(--amber-tint); }
+.roster select.is-late { background: var(--tint); }
+.roster select.is-night { background: #dfe5f5; }
 
 /* Reports */
 .bars { display: flex; gap: 2px; height: 92px; margin-top: .4rem; border-bottom: 1px solid var(--line-strong); }
@@ -331,3 +331,7 @@ details[open] summary::before { content: "\2212"; }
   td.end > * + * { margin: 0 !important; }
 }
 .load.money { grid-template-columns: 8.5rem 1fr 6.6rem; }
+@media (max-width: 640px) {
+  .document { padding: 1rem; }
+  .document th, .document td { padding-left: .3rem; padding-right: .3rem; font-size: .85rem; }
+}

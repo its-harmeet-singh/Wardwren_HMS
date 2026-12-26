@@ -31,7 +31,7 @@ type Report struct {
 	Discharges        int        `json:"discharges"`
 	AverageStay       int64      `json:"averageStay"` // milliseconds
 	NoShows           int        `json:"noShows"`
-	EmergencyWait     int64      `json:"emergencyWait"`     // median, milliseconds
+	EmergencyWait     int64      `json:"emergencyWait"`     // median from arrival to treated or admitted, milliseconds
 	EmergencyOnTarget int        `json:"emergencyOnTarget"` // of EmergencySeen
 	EmergencySeen     int        `json:"emergencySeen"`
 	Cancelled         int        `json:"cancelled"`     // operations

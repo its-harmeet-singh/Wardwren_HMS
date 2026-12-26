@@ -103,11 +103,11 @@ export function BookForm({ patient, doctorId, startsAt, onClose }: { patient?: P
       }}>
         {who ? <div className="line"><span><strong>{who.name}</strong> <small className="num">{who.mrn}</small></span>{!patient && <button type="button" className="secondary" onClick={() => setWho(undefined)}>Change</button>}</div>
           : <div className="field"><span>Patient</span><PatientPicker label="Search name, ID or phone" onPick={setWho} /></div>}
-        <Field label="Doctor"><select value={doc} onChange={(e) => setDoctor(Number(e.target.value))}>{doctors.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-        <Field label="Department"><select name="department">{deps.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+        <Field label="Doctor"><select required value={doc} onChange={(e) => setDoctor(Number(e.target.value))}>{doctors.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+        <Field label="Department"><select name="department" required>{deps.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
         <div className="grid">
           <Field label="Day"><input type="date" required min={dayOf(Date.now())} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></Field>
-          <Field label="Time" hint={`${free.length} times free`}><select value={at ?? ''} onChange={(e) => setTime(Number(e.target.value))} disabled={free.length === 0}>{free.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select></Field>
+          <Field label="Time" hint={`${free.length} times free`}><select required value={at ?? ''} onChange={(e) => setTime(Number(e.target.value))} disabled={free.length === 0}>{free.map((t) => <option key={t} value={t}>{clock(t)}</option>)}</select></Field>
         </div>
         <Field label="Reason"><input name="reason" required maxLength={500} /></Field>
       </Form>

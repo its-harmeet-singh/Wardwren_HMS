@@ -88,7 +88,7 @@ function TokenForm({ patient, onClose }: { patient: Patient; onClose: () => void
         <Form submit="Issue token" action={action} onSubmit={(f) => action.run(async () => {
           setLabel((await post<{ label: string }>('/api/tokens', { patientId: patient.id, departmentId: Number(f.get('department')) })).label)
         })}>
-          <Field label="Department"><select name="department">{deps.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+          <Field label="Department"><select name="department" required>{deps.data?.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
         </Form>
       )}
     </Dialog>
@@ -118,7 +118,7 @@ export function AdmitForm({ patientId, name, onClose }: { patientId: number; nam
       <Form submit="Request bed" action={action} onSubmit={async (f) => {
         if (await action.run(() => post('/api/admissions', { patientId, wardId: Number(f.get('ward')), reason: f.get('reason') }), 'Bed requested')) onClose()
       }}>
-        <Field label="Ward"><select name="ward">{wards.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
+        <Field label="Ward"><select name="ward" required>{wards.data?.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
         <Field label="Reason"><input name="reason" required maxLength={500} /></Field>
       </Form>
     </Dialog>

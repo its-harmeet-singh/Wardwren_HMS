@@ -19,6 +19,12 @@ second of someone making a change.
 | ![Medication round](docs/images/medication-round.png) | ![Laboratory](docs/images/lab.png) |
 | **Appointments** | **Waiting-room screen** |
 | ![Appointments](docs/images/appointments.png) | ![Waiting room](docs/images/waiting-room.png) |
+| **Operating theatres** | **Discharge summary** |
+| ![Theatres](docs/images/theatres.png) | ![Discharge summary](docs/images/discharge-summary.png) |
+| **Billing** | **Invoice and insurance claim** |
+| ![Billing](docs/images/billing.png) | ![Invoice](docs/images/invoice.png) |
+| **Shift plan** | **Reports** |
+| ![Shift plan](docs/images/shifts.png) | ![Reports](docs/images/reports.png) |
 
 ## Run it
 
@@ -60,7 +66,13 @@ Docker.
 - **Prescriptions and pharmacy:** allergy warnings that need a stated reason to override, dispensing from the batch that expires first, and low-stock and expiry flags.
 - **Medication round:** a schedule per ward showing overdue, due and later doses, each recorded once as given or withheld.
 - **Laboratory:** order, collect, result. Results are flagged against a reference range, and critical ones appear at once for the doctor who ordered them.
-- **Roles and audit log:** admin, reception, nurse, doctor, lab technician and pharmacist each see only what they need, and the log records who viewed or changed what.
+- **Operating theatres:** a day view per theatre. A theatre, surgeon or patient cannot be booked twice, and an operation starts only after identity, site and consent are confirmed.
+- **Discharge summary:** required before a patient can leave, cannot be changed afterwards, and prints as a document.
+- **Billing:** consultations, emergency care, nights, medicines, lab tests and operations are charged as they happen. Invoices, part payments and prices.
+- **Insurance claims:** submitted, approved in full or in part, rejected, paid. The insured part cannot also be collected from the patient.
+- **Shift planning:** early, late and night shifts with at least 11 hours of rest, and a warning for shifts without a nurse or doctor.
+- **Reports:** patient flow, waits, bed use, lab speed and money for up to 92 days, with CSV export.
+- **Roles and audit log:** admin, reception, nurse, doctor, lab technician, pharmacist and billing each see only what they need, and the log records who viewed or changed what.
 
 ## How it works
 
@@ -88,6 +100,8 @@ flowchart LR
   sends 20 simultaneous requests for one bed and checks that exactly one wins.
 - **Audit entries share the transaction** with the change they describe, so neither
   can exist without the other. Database triggers refuse edits and deletions.
+- **A bill cannot miss or repeat an item,** because each charge is written in the same
+  transaction as the care it is for, and a unique index refuses a second one.
 - **Escalation survives a restart,** because it is worked out from stored times and
   not from timers in memory.
 - **Security:** Argon2id passwords, hashed session tokens, HttpOnly and SameSite
@@ -97,7 +111,7 @@ flowchart LR
 | Folder | Contents |
 |---|---|
 | `cmd/hms` | Starts the program |
-| `internal/vitals`, `alert`, `queue`, `medication`, `lab` | Hospital rules, with no database or web code |
+| `internal/vitals`, `alert`, `queue`, `medication`, `lab`, `billing`, `roster` | Hospital rules, with no database or web code |
 | `internal/store` | Database access and migrations |
 | `internal/api`, `live`, `auth` | API, live connection, permissions |
 | `internal/simulator` | Demo hospital |
@@ -124,5 +138,8 @@ wrong permission fails the build.
 
 It runs one hospital on one server. The allergy check compares words, so it can miss
 an allergy that is worded differently, and it does not check drug interactions or
-doses. Lab reference ranges are examples for adults. Planned next: operating
-theatres, discharge summaries, billing and reports.
+doses. Lab reference ranges are examples for adults, and prices are examples too.
+Insurance decisions are entered by hand: no insurer or payment provider is contacted.
+An issued invoice cannot be corrected or refunded, and there is one currency and no
+tax. Reports count time in emergency until a patient is treated or admitted, because
+the moment a doctor first sees them is not recorded.
