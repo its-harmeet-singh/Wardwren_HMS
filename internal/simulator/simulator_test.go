@@ -17,12 +17,15 @@ func TestTenMinutesOfActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s, err := New(ctx, st)
+	s, err := New(ctx, st, func(time.Duration) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a, _ := st.Alerts(ctx); len(a) != 0 {
 		t.Fatalf("healthy patients start with %d alerts", len(a))
+	}
+	if v, _ := st.Monitor(ctx); len(v) == 0 {
+		t.Fatal("no patients on the wards")
 	}
 	raised := false
 	for range 600 {

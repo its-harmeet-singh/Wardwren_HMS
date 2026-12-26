@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"hms/internal/alert"
@@ -34,7 +35,8 @@ func (v *VitalsView) scan(r *sql.Rows, extra ...any) error {
 // patient's alert. source is "nurse" or "simulator".
 func (s *Store) RecordVitals(ctx context.Context, by Actor, admissionID int64, source string, r vitals.Reading) error {
 	if err := vitals.Validate(r); err != nil {
-		return fail(Invalid, "%s", err)
+		msg := err.Error()
+		return fail(Invalid, "%s", strings.ToUpper(msg[:1])+msg[1:])
 	}
 	res := vitals.Score(r)
 	return s.write(ctx, by, func(c *change) error {

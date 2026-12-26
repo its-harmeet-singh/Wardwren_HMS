@@ -49,7 +49,8 @@ func run(addr, file string, demo, secure bool) error {
 		}
 	}
 	hub := live.NewHub()
-	st, err := store.Open(file, time.Now, hub.Publish)
+	var clock simulator.Clock // real time, except while the demo hospital is being filled
+	st, err := store.Open(file, clock.Now, hub.Publish)
 	if err != nil {
 		return err
 	}
@@ -58,7 +59,7 @@ func run(addr, file string, demo, secure bool) error {
 	cfg := api.Config{Store: st, Hub: hub, Web: web.Files(), SecureCookies: secure, Now: time.Now}
 	background := []func(context.Context){func(ctx context.Context) { keepTime(ctx, st) }}
 	if demo {
-		sim, err := simulator.New(ctx, st)
+		sim, err := simulator.New(ctx, st, clock.SetBehind)
 		if err != nil {
 			return fmt.Errorf("create demo hospital: %w", err)
 		}

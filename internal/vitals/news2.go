@@ -50,10 +50,10 @@ func Validate(r Reading) error {
 		}
 	}
 	if r.Diastolic >= r.Systolic {
-		return errors.New("Diastolic pressure must be lower than systolic")
+		return errors.New("diastolic pressure must be lower than systolic")
 	}
 	if r.Consciousness != Alert && r.Consciousness != Altered {
-		return errors.New("Consciousness must be recorded")
+		return errors.New("consciousness must be recorded")
 	}
 	return nil
 }

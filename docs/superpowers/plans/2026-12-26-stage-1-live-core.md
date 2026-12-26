@@ -27,9 +27,9 @@
 
 ## Tasks
 
-- [ ] **1. Rules.** `vitals.Score(Reading) Result`, `vitals.Validate`, `alert.Next(*State, Severity, score, now)`, `alert.Level(State, now)`, `queue.Less`, `queue.TargetWait`, `auth.Can(Role, Permission)`, `auth.HashPassword/CheckPassword`, `auth.Limiter`. Tests: every NEWS2 boundary; raise, worsen, acknowledge, escalate, close; triage order.
-- [ ] **2. Store.** Schema, transactions, audit, staff and sessions, patients, tokens, emergency, beds, admissions, vitals, alerts, dashboard. Tests: simultaneous bed and call-next races; one-step transfer; reservation expiry; review focus 2, 3 and 5.
-- [ ] **3. Live and API.** `live.Hub`, route table with one permission per route, sessions, security headers. Tests: every route against every role; change reaches another session within one second; review focus 1 and 4.
-- [ ] **4. Demo.** Seed data, simulator, `cmd/hms`.
-- [ ] **5. React app.** Sign-in, dashboard, patients, outpatient queue, waiting-room screen, emergency, beds, monitoring, alerts, staff, audit. Tests: live connection, bed board, alerts.
-- [ ] **6. Finish.** Browser check of the full journey in two sessions, README with screenshots, CI.
+- [x] **1. Rules.** `vitals.Score(Reading) Result`, `vitals.Validate`, `alert.Next(*State, Severity, score, now)`, `alert.Level(State, now)`, `queue.Less`, `queue.TargetWait`, `auth.Can(Role, Permission)`, `auth.HashPassword/CheckPassword`, `auth.Limiter`. Tests: every NEWS2 boundary; raise, worsen, acknowledge, escalate, close; triage order.
+- [x] **2. Store.** Schema, transactions, audit, staff and sessions, patients, tokens, emergency, beds, admissions, vitals, alerts, dashboard. Tests: simultaneous bed and call-next races; one-step transfer; reservation expiry; review focus 2, 3 and 5.
+- [x] **3. Live and API.** `live.Hub`, route table with one permission per route, sessions, security headers. Tests: every route against every role; change reaches another session within one second; review focus 1 and 4.
+- [x] **4. Demo.** Seed data, simulator, `cmd/hms`.
+- [x] **5. React app.** Sign-in, dashboard, patients, outpatient queue, waiting-room screen, emergency, beds, monitoring, alerts, staff, audit. Tests: live connection, bed board, alerts.
+- [x] **6. Finish.** Browser check of the full journey in two sessions, README with screenshots, CI.

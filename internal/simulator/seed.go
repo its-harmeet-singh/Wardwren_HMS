@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
+	"time"
 
 	"hms/internal/api"
 	"hms/internal/auth"
@@ -45,7 +46,8 @@ func (s *Simulator) newPatient(ctx context.Context) (int64, error) {
 	})
 }
 
-func (s *Simulator) seed(ctx context.Context) error {
+func (s *Simulator) seed(ctx context.Context, ago func(time.Duration)) error {
+	ago(6 * time.Hour)
 	for _, l := range Logins {
 		if _, err := s.st.CreateStaff(ctx, store.System, store.NewStaff{Username: l.Username, Name: "Demo " + string(l.Role), Role: l.Role, Password: l.Password, OnDuty: true}); err != nil {
 			return err
@@ -71,6 +73,7 @@ func (s *Simulator) seed(ctx context.Context) error {
 	}
 
 	var beds [][]int64
+	var admitted []int64
 	for _, w := range []struct {
 		name, code string
 		beds       int
@@ -107,14 +110,19 @@ func (s *Simulator) seed(ctx context.Context) error {
 			if err := s.st.ConfirmArrival(ctx, s.nurse, a); err != nil {
 				return err
 			}
-			for range 3 {
-				if err := s.st.RecordVitals(ctx, simulated, a, "simulator", s.next(a)); err != nil {
-					return err
-				}
+			admitted = append(admitted, a)
+		}
+	}
+	for past := 3 * time.Hour; past > 0; past -= 15 * time.Minute {
+		ago(past)
+		for _, a := range admitted {
+			if err := s.st.RecordVitals(ctx, simulated, a, "simulator", s.next(a)); err != nil {
+				return err
 			}
 		}
 	}
-	for i := range 6 {
+	for i, minutes := range []int{85, 52, 34, 21, 9, 4} {
+		ago(time.Duration(minutes) * time.Minute)
 		if err := s.emergencyArrival(ctx); err != nil {
 			return err
 		}
@@ -124,7 +132,11 @@ func (s *Simulator) seed(ctx context.Context) error {
 			}
 		}
 	}
-	for range 9 {
+	// Outpatient queues belong to one day, so do not reach back past midnight.
+	now := time.Now()
+	sinceMidnight := time.Duration(now.Hour())*time.Hour + time.Duration(now.Minute())*time.Minute
+	for i := range 9 {
+		ago(min(time.Duration(38-4*i)*time.Minute, sinceMidnight))
 		if err := s.outpatientArrival(ctx); err != nil {
 			return err
 		}

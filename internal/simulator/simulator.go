@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"sync/atomic"
 	"time"
 
 	"hms/internal/store"
@@ -20,6 +21,12 @@ const (
 	illSteps        = 24 // readings before recovery starts
 )
 
+// Clock is the store's clock in demo mode. While the hospital is being filled it
+// runs in the past, so that patients have been there for a believable time.
+type Clock struct{ behind atomic.Int64 }
+
+func (c *Clock) Now() time.Time { return time.Now().Add(-time.Duration(c.behind.Load())) }
+
 type Simulator struct {
 	st               *store.Store
 	reception, nurse store.Actor
@@ -32,10 +39,12 @@ type Simulator struct {
 	mine             map[int64]bool           // admissions the simulator started
 }
 
-// New seeds an empty database.
-func New(ctx context.Context, st *store.Store) (*Simulator, error) {
+// New fills an empty database. ago sets how far in the past the store's clock
+// is; it ends at zero.
+func New(ctx context.Context, st *store.Store, ago func(time.Duration)) (*Simulator, error) {
 	s := &Simulator{st: st, base: map[int64]vitals.Reading{}, sick: map[int64]int{}, mine: map[int64]bool{}}
-	return s, s.seed(ctx)
+	defer ago(0)
+	return s, s.seed(ctx, ago)
 }
 
 // Run keeps the hospital busy until ctx ends.
@@ -288,3 +297,6 @@ func (s *Simulator) moveBeds(ctx context.Context) error {
 	}
 	return nil
 }
+
+// SetBehind moves the clock into the past.
+func (c *Clock) SetBehind(d time.Duration) { c.behind.Store(int64(d)) }

@@ -244,6 +244,24 @@ func TestAlertSurvivesRestartAndClosesOnDischarge(t *testing.T) {
 	wantKind(t, f.RecordVitals(ctx, f.nurse, a, "nurse", ill()), Conflict)
 }
 
+func TestEscalationIsAnnouncedOnce(t *testing.T) {
+	f := setup(t)
+	ok(t, f.RecordVitals(ctx, f.nurse, f.admit("A", f.beds[0]), "nurse", ill()))
+	ok(t, f.Tick(ctx))
+	told := 0
+	f.announce = func(topic string) {
+		if topic == TopicAlerts {
+			told++
+		}
+	}
+	f.advance(2 * time.Minute)
+	ok(t, f.Tick(ctx))
+	ok(t, f.Tick(ctx))
+	if told != 1 {
+		t.Fatalf("announced %d times", told)
+	}
+}
+
 func TestAdmissionLeavesEmergencyQueue(t *testing.T) {
 	f := setup(t)
 	p := f.patient("A")

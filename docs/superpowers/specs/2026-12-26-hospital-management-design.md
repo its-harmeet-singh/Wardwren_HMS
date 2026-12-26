@@ -260,3 +260,18 @@ Tests are written before the code they cover.
 - The README has screenshots, an architecture diagram, how to run it, and a
   clear statement that it is a demonstration and not for clinical use.
 
+## Settled during the build
+
+- Automatic readings are not repeated in the audit log: each already stores its
+  source and time, and they would bury the entries about people.
+- Because live screens reload often, one person viewing one record is logged at
+  most once every 10 minutes.
+- Demo data is recreated on every start, so it stays small and predictable.
+- New staff and the first admin must replace their temporary password.
+- A Dockerfile was added because Windows Smart App Control can block programs
+  that have just been compiled.
+
+## Left to the builder
+
+Exact schema, API paths, page layout details, visual styling, demo data and simulator
+tuning.

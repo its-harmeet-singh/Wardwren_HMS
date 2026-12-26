@@ -10,3 +10,6 @@
 node_modules/
 /hms
 /hms.exe
+
+# Local runtime state
+.swarm/
