@@ -260,6 +260,9 @@ func (s *Store) Discharge(ctx context.Context, by Actor, admissionID int64) erro
 		if err := c.exec(`UPDATE alerts SET status='closed', closed_at=? WHERE admission_id=? AND status<>'closed'`, ms(c.now), a.id); err != nil {
 			return err
 		}
+		if err := c.stopMedicines(`admission_id=?`, a.id); err != nil {
+			return err
+		}
 		c.touch(TopicVitals, TopicAlerts)
 		return c.exec(`UPDATE admissions SET state='discharged', discharged_at=? WHERE id=?`, ms(c.now), a.id)
 	})

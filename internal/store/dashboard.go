@@ -7,6 +7,7 @@ import (
 
 	"hms/internal/alert"
 	"hms/internal/auth"
+	"hms/internal/medication"
 )
 
 type WardLoad struct {
@@ -37,6 +38,11 @@ type Dashboard struct {
 	OnDuty          map[auth.Role]int `json:"onDuty"`
 	AdmittedToday   int               `json:"admittedToday"`
 	DischargedToday int               `json:"dischargedToday"`
+	Appointments    int               `json:"appointments"` // still expected today
+	LabPending      int               `json:"labPending"`
+	ToDispense      int               `json:"toDispense"`
+	LowStock        int               `json:"lowStock"`
+	OverdueDoses    int               `json:"overdueDoses"`
 }
 
 func (s *Store) Dashboard(ctx context.Context) (Dashboard, error) {
@@ -87,5 +93,17 @@ func (s *Store) Dashboard(ctx context.Context) (Dashboard, error) {
 	midnight := ms(time.Date(y, m, day, 0, 0, 0, 0, s.now().Location()))
 	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(admitted_at>=?1),0),COALESCE(SUM(discharged_at>=?1),0) FROM admissions`, midnight).
 		Scan(&d.AdmittedToday, &d.DischargedToday)
+	if err != nil {
+		return d, err
+	}
+	now := s.now()
+	err = s.db.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM appointments WHERE state='booked' AND starts_at>=?1 AND starts_at<?2),
+		(SELECT COUNT(*) FROM lab_orders WHERE state IN ('ordered','collected')),
+		(SELECT COUNT(*) FROM prescriptions WHERE state='ordered'),
+		(SELECT COUNT(*) FROM medicines m WHERE m.reorder_level>(SELECT COALESCE(SUM(quantity),0) FROM batches WHERE medicine_id=m.id AND expires_on>=?3)),
+		(SELECT COUNT(*) FROM doses WHERE state='due' AND due_at<?4)`,
+		midnight, ms(time.Date(y, m, day+1, 0, 0, 0, 0, now.Location())), s.today(), ms(now.Add(-medication.Window))).
+		Scan(&d.Appointments, &d.LabPending, &d.ToDispense, &d.LowStock, &d.OverdueDoses)
 	return d, err
 }

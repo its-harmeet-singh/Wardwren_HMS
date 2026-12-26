@@ -48,7 +48,7 @@ type bedChoice struct {
 	BedID int64 `json:"bedId"`
 }
 
-var routes = []route{
+var routes = append(clinicalRoutes, []route{
 	{"GET", "/api/me", "", func(s *server, r *request) (any, error) { return profile(r.staff), nil }},
 	{"POST", "/api/me/duty", "", withBody(func(s *server, r *request, in struct {
 		OnDuty bool `json:"onDuty"`
@@ -214,7 +214,7 @@ var routes = []route{
 	{"POST", "/api/alerts/{id}/ack", auth.AlertAck, withBody(func(s *server, r *request, _ nothing) error {
 		return s.Store.Acknowledge(r.Context(), r.staff.Actor(), r.id())
 	})},
-}
+}...)
 
 type alertView struct {
 	store.AlertView

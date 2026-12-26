@@ -217,7 +217,7 @@ func respond(w http.ResponseWriter, r *http.Request, body any, err error) {
 	case errors.As(err, &known):
 		status := map[store.Kind]int{store.NotFound: http.StatusNotFound, store.Conflict: http.StatusConflict,
 			store.Invalid: http.StatusUnprocessableEntity, store.Forbidden: http.StatusForbidden}[known.Kind]
-		replyError(w, status, known.Msg)
+		reply(w, status, map[string]string{"error": known.Msg, "code": known.Code})
 	default:
 		if r.Context().Err() == nil { // otherwise the browser simply went away
 			slog.Error("request failed", "method", r.Method, "route", r.Pattern, "err", err)

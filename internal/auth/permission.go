@@ -6,13 +6,15 @@ import "slices"
 type Role string
 
 const (
-	Admin     Role = "admin"
-	Reception Role = "reception"
-	Nurse     Role = "nurse"
-	Doctor    Role = "doctor"
+	Admin      Role = "admin"
+	Reception  Role = "reception"
+	Nurse      Role = "nurse"
+	Doctor     Role = "doctor"
+	Lab        Role = "lab"
+	Pharmacist Role = "pharmacist"
 )
 
-var Roles = []Role{Admin, Reception, Nurse, Doctor}
+var Roles = []Role{Admin, Reception, Nurse, Doctor, Lab, Pharmacist}
 
 type Permission string
 
@@ -38,6 +40,21 @@ const (
 	VitalsRecord     Permission = "vitals.record"
 	AlertView        Permission = "alert.view"
 	AlertAck         Permission = "alert.ack"
+	VisitView        Permission = "appointment.view"
+	VisitManage      Permission = "appointment.manage"
+	ChartView        Permission = "chart.view"
+	NoteConsult      Permission = "note.consult"
+	NoteNursing      Permission = "note.nursing"
+	MedicineView     Permission = "medicine.view"
+	Prescribe        Permission = "prescription.write"
+	Dispense         Permission = "prescription.dispense"
+	StockManage      Permission = "stock.manage"
+	DoseView         Permission = "dose.view"
+	DoseGive         Permission = "dose.give"
+	LabView          Permission = "lab.view"
+	LabOrder         Permission = "lab.order" // also review results
+	LabCollect       Permission = "lab.collect"
+	LabResult        Permission = "lab.result"
 )
 
 var granted = map[Permission][]Role{
@@ -62,6 +79,21 @@ var granted = map[Permission][]Role{
 	VitalsRecord:     {Nurse},
 	AlertView:        {Nurse, Doctor},
 	AlertAck:         {Nurse, Doctor},
+	VisitView:        {Reception, Doctor},
+	VisitManage:      {Reception},
+	ChartView:        {Nurse, Doctor},
+	NoteConsult:      {Doctor},
+	NoteNursing:      {Nurse},
+	MedicineView:     {Doctor, Pharmacist},
+	Prescribe:        {Doctor},
+	Dispense:         {Pharmacist},
+	StockManage:      {Pharmacist},
+	DoseView:         {Nurse, Doctor},
+	DoseGive:         {Nurse},
+	LabView:          {Nurse, Doctor, Lab},
+	LabOrder:         {Doctor},
+	LabCollect:       {Nurse, Lab},
+	LabResult:        {Lab},
 }
 
 func Can(r Role, p Permission) bool { return slices.Contains(granted[p], r) }

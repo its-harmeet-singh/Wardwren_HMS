@@ -33,6 +33,7 @@ type Token struct {
 	MRN          string `json:"mrn"`
 	DoctorID     int64  `json:"doctorId"`
 	Doctor       string `json:"doctor"`
+	BookedWith   string `json:"bookedWith"` // set for appointments: only this doctor can call the patient
 	IssuedAt     int64  `json:"issuedAt"`
 }
 
@@ -42,7 +43,18 @@ func (s *Store) today() string { return s.now().Format(time.DateOnly) }
 
 func (s *Store) IssueToken(ctx context.Context, by Actor, patientID, departmentID int64) (Token, error) {
 	var t Token
-	err := s.write(ctx, by, func(c *change) error {
+	err := s.write(ctx, by, func(c *change) (err error) {
+		t, err = c.issueToken(patientID, departmentID, 0, 0)
+		return err
+	})
+	return t, err
+}
+
+// issueToken adds a patient to today's queue. For an appointment, doctorID is
+// the only doctor who can call them.
+func (c *change) issueToken(patientID, departmentID, appointmentID, doctorID int64) (Token, error) {
+	var t Token
+	err := func() error {
 		day := c.now.Format(time.DateOnly)
 		var code string
 		if err := c.get(fail(Invalid, "Choose a department"), []any{&code}, `SELECT code FROM departments WHERE id=?`, departmentID); err != nil {
@@ -56,17 +68,18 @@ func (s *Store) IssueToken(ctx context.Context, by Actor, patientID, departmentI
 		} else if dup {
 			return fail(Conflict, "This patient is already in that queue")
 		}
-		if err := c.QueryRowContext(ctx, `SELECT COALESCE(MAX(number),0)+1 FROM tokens WHERE department_id=? AND day=?`, departmentID, day).Scan(&t.Number); err != nil {
+		if err := c.QueryRowContext(c.ctx, `SELECT COALESCE(MAX(number),0)+1 FROM tokens WHERE department_id=? AND day=?`, departmentID, day).Scan(&t.Number); err != nil {
 			return err
 		}
-		id, err := c.insert(`INSERT INTO tokens(department_id,patient_id,number,day,issued_at) VALUES(?,?,?,?,?)`, departmentID, patientID, t.Number, day, ms(c.now))
+		id, err := c.insert(`INSERT INTO tokens(department_id,patient_id,number,day,issued_at,appointment_id,for_doctor_id) VALUES(?,?,?,?,?,?,?)`,
+			departmentID, patientID, t.Number, day, ms(c.now), nullID(appointmentID), nullID(doctorID))
 		if err != nil {
 			return err
 		}
 		t.ID, t.Label, t.State, t.DepartmentID, t.PatientID, t.IssuedAt = id, tokenLabel(code, t.Number), "waiting", departmentID, patientID, ms(c.now)
 		c.touch(TopicQueue)
 		return c.audit("token.issue", "patient", patientID, t.Label)
-	})
+	}()
 	return t, err
 }
 
@@ -83,11 +96,12 @@ func (c *change) needPatient(id int64) error {
 func (s *Store) Tokens(ctx context.Context) ([]Token, error) {
 	return list(ctx, s.db, func(r *sql.Rows, v *Token) error {
 		var code string
-		err := r.Scan(&v.ID, &v.Number, &code, &v.DepartmentID, &v.State, &v.PatientID, &v.Patient, &v.DoctorID, &v.Doctor, &v.IssuedAt)
+		err := r.Scan(&v.ID, &v.Number, &code, &v.DepartmentID, &v.State, &v.PatientID, &v.Patient, &v.DoctorID, &v.Doctor, &v.IssuedAt, &v.BookedWith)
 		v.Label, v.MRN = tokenLabel(code, v.Number), MRN(v.PatientID)
 		return err
-	}, `SELECT t.id,t.number,d.code,t.department_id,t.state,t.patient_id,p.name,COALESCE(t.doctor_id,0),COALESCE(s.name,''),t.issued_at
+	}, `SELECT t.id,t.number,d.code,t.department_id,t.state,t.patient_id,p.name,COALESCE(t.doctor_id,0),COALESCE(s.name,''),t.issued_at,COALESCE(f.name,'')
 		FROM tokens t JOIN departments d ON d.id=t.department_id JOIN patients p ON p.id=t.patient_id LEFT JOIN staff s ON s.id=t.doctor_id
+		LEFT JOIN staff f ON f.id=t.for_doctor_id
 		WHERE t.day=? AND t.state IN ('waiting','called','in_consultation') ORDER BY t.state='waiting', t.number`, s.today())
 }
 
@@ -102,9 +116,9 @@ func (s *Store) CallNext(ctx context.Context, by Actor, departmentID int64) (int
 			return fail(Conflict, "Finish with your current patient first")
 		}
 		var patient int64
-		if err := c.get(fail(Conflict, "Nobody is waiting"), []any{&id, &patient}, `UPDATE tokens SET state='called', doctor_id=?, called_at=?
-			WHERE id=(SELECT id FROM tokens WHERE department_id=? AND day=? AND state='waiting' ORDER BY number LIMIT 1) RETURNING id, patient_id`,
-			by.ID, ms(c.now), departmentID, day); err != nil {
+		if err := c.get(fail(Conflict, "Nobody is waiting for you"), []any{&id, &patient}, `UPDATE tokens SET state='called', doctor_id=?, called_at=?
+			WHERE id=(SELECT id FROM tokens WHERE department_id=? AND day=? AND state='waiting' AND COALESCE(for_doctor_id,?)=? ORDER BY number LIMIT 1) RETURNING id, patient_id`,
+			by.ID, ms(c.now), departmentID, day, by.ID, by.ID); err != nil {
 			return err
 		}
 		c.touch(TopicQueue)
@@ -124,10 +138,16 @@ func (s *Store) MoveToken(ctx context.Context, by Actor, id int64, to string) er
 		if to != "in_consultation" {
 			closed = ms(c.now)
 		}
-		var patient int64
-		if err := c.get(fail(Conflict, "That patient is not with you, or the queue has moved on"), []any{&patient},
-			`UPDATE tokens SET state=?, closed_at=? WHERE id=? AND doctor_id=? AND state=? RETURNING patient_id`, to, closed, id, by.ID, from); err != nil {
+		var patient, appointment int64
+		if err := c.get(fail(Conflict, "That patient is not with you, or the queue has moved on"), []any{&patient, &appointment},
+			`UPDATE tokens SET state=?, closed_at=? WHERE id=? AND doctor_id=? AND state=? RETURNING patient_id, COALESCE(appointment_id,0)`, to, closed, id, by.ID, from); err != nil {
 			return err
+		}
+		if outcome := map[string]string{"done": "completed", "no_show": "missed"}[to]; outcome != "" && appointment != 0 {
+			if err := c.exec(`UPDATE appointments SET state=? WHERE id=?`, outcome, appointment); err != nil {
+				return err
+			}
+			c.touch(TopicVisits)
 		}
 		c.touch(TopicQueue)
 		return c.audit("token."+to, "patient", patient, "")

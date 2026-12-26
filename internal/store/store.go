@@ -29,6 +29,11 @@ const (
 	TopicVitals    = "vitals"
 	TopicAlerts    = "alerts"
 	TopicStaff     = "staff"
+	TopicVisits    = "appointments"
+	TopicChart     = "chart"
+	TopicPharmacy  = "pharmacy"
+	TopicDoses     = "doses"
+	TopicLab       = "lab"
 )
 
 type Kind int
@@ -44,6 +49,7 @@ const (
 type Error struct {
 	Kind Kind
 	Msg  string
+	Code string // set when the interface can offer a way forward
 }
 
 func (e *Error) Error() string { return e.Msg }
@@ -70,34 +76,52 @@ type Store struct {
 // Open opens or creates the database and applies any new migrations.
 // announce may be nil.
 func Open(path string, now func() time.Time, announce func(topic string)) (*Store, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	q := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(10000)", "journal_mode(WAL)", "foreign_keys(1)", "synchronous(NORMAL)"}}
-	db, err := sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.ToSlash(abs)}).EscapedPath()+"?"+q.Encode())
+	db, err := openDB(path)
 	if err != nil {
 		return nil, err
 	}
 	if announce == nil {
 		announce = func(string) {}
 	}
+	ctx := context.Background()
 	s := &Store{db: db, now: now, announce: announce, levels: map[int64]int{}}
-	if err := s.migrate(); err != nil {
+	if err := s.migrate(ctx, migrationCount); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	return s, nil
 }
 
+func openDB(path string) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	q := url.Values{"_txlock": {"immediate"}, "_pragma": {"busy_timeout(10000)", "journal_mode(WAL)", "foreign_keys(1)", "synchronous(NORMAL)"}}
+	return sql.Open("sqlite", "file:"+(&url.URL{Path: filepath.ToSlash(abs)}).EscapedPath()+"?"+q.Encode())
+}
+
 func (s *Store) Close() error { return s.db.Close() }
 
-func (s *Store) migrate() error {
+const migrationCount = 2
+
+// migrate brings the database up to the given version. Foreign keys are off
+// while tables are rebuilt, and everything is checked before it is kept.
+func (s *Store) migrate(ctx context.Context, target int) error {
 	files, err := fs.Glob(migrations, "migrations/*.sql")
 	if err != nil {
 		return err
 	}
-	tx, err := s.db.Begin()
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`)
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -106,7 +130,10 @@ func (s *Store) migrate() error {
 	if err := tx.QueryRow(`PRAGMA user_version`).Scan(&done); err != nil {
 		return err
 	}
-	for i := done; i < len(files); i++ {
+	if done >= target {
+		return nil
+	}
+	for i := done; i < target; i++ {
 		script, err := migrations.ReadFile(files[i])
 		if err != nil {
 			return err
@@ -115,8 +142,18 @@ func (s *Store) migrate() error {
 			return fmt.Errorf("%s: %w", files[i], err)
 		}
 	}
-	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(files))); err != nil {
+	if _, err := tx.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, target)); err != nil {
 		return err
+	}
+	broken, err := list(ctx, tx, func(r *sql.Rows, table *string) error {
+		var row, parent, key any
+		return r.Scan(table, &row, &parent, &key)
+	}, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	if len(broken) > 0 {
+		return fmt.Errorf("upgrade would leave broken links in %v", broken)
 	}
 	return tx.Commit()
 }
