@@ -101,8 +101,13 @@ export function Panel({ title, aside, flush, children }: { title: ReactNode; asi
 }
 
 export function Table({ head, children }: { head: string[]; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // Phones show rows as cards, where each cell carries its own column name.
+  useEffect(() => {
+    ref.current?.querySelectorAll('tbody tr').forEach((tr) => [...tr.children].forEach((td, i) => td.setAttribute('data-label', head[i] ?? '')))
+  })
   return (
-    <div className="table" tabIndex={0} role="region" aria-label={`Table: ${head.filter(Boolean).join(", ")}`}><table>
+    <div className="table" ref={ref} tabIndex={0} role="region" aria-label={`Table: ${head.filter(Boolean).join(", ")}`}><table>
       <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h || <span className="sr">Actions</span>}</th>)}</tr></thead>
       <tbody>{children}</tbody>
     </table></div>

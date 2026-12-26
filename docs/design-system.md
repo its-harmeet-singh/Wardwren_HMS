@@ -18,5 +18,5 @@ Rules for every screen:
 - Forms keep what was typed after an error, and the error takes focus.
 - Success is confirmed by a short message. Counts are announced with their meaning, not as bare numbers.
 - Allergies are shown wherever medicines are ordered, dispensed or given.
-- Wide tables scroll inside their own box; the page never scrolls sideways. On phones, row actions stay in view.
+- Wide tables scroll inside their own box; the page never scrolls sideways. On phones, rows with actions become labelled cards.
 - Times use the 24-hour clock and the hospital's time zone, not the browser's.

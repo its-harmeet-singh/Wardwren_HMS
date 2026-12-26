@@ -273,9 +273,17 @@ form { display: grid; gap: .85rem; }
   dd { margin-bottom: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
-/* On phones, row actions stay in view while the rest of the table scrolls. */
+/* On phones, rows with actions become labelled cards, so nothing is hidden beside a button. */
 @media (max-width: 600px) {
-  td.end:not(:empty) { position: sticky; right: 0; background: var(--card); box-shadow: -6px 0 8px -6px #12343f40; }
-  td.end > * { display: flex; width: 100%; }
-  td.end > * + * { margin: .4rem 0 0; }
+  table:has(td.end:not(:empty)) :is(tbody, tr, td) { display: block; }
+  table:has(td.end:not(:empty)) { display: block; }
+  table:has(td.end:not(:empty)) thead { display: none; }
+  table:has(td.end:not(:empty)) tr { border-bottom: 1px solid var(--line-strong); }
+  table:has(td.end:not(:empty)) tr:last-child { border-bottom: 0; }
+  table:has(td.end:not(:empty)) td { position: relative; border: 0; padding: .3rem .9rem .3rem 7.4rem; min-height: 2rem; overflow-wrap: anywhere; }
+  table:has(td.end:not(:empty)) td::before { content: attr(data-label); position: absolute; left: .9rem; width: 6rem; font: 400 .85rem/1.7 "Fira Sans", sans-serif; color: var(--soft); }
+  table:has(td.end:not(:empty)) td.end { display: flex; flex-wrap: wrap; gap: .5rem; padding: .5rem .9rem .8rem; white-space: normal; }
+  table:has(td.end:not(:empty)) td.end:empty { display: none; }
+  td.end > * { flex: 1; }
+  td.end > * + * { margin: 0 !important; }
 }
